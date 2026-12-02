@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { asIdentity, asServiceTransaction, databaseConfigured } from './db';
 import { corsHeaders } from './cors';
 import { bearerToken, identityFromRequest, type IdentityOptions } from './identity';
-import { REPORT_KINDS, REPORT_REASONS, TERMS_VERSION, type ReportKind } from '../shared/play-policy';
+import { REPORT_KINDS, REPORT_REASONS, TERMS_VERSION, isPrivateReport, type ReportKind } from '../shared/play-policy';
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const SHARE_TOKEN = /^[A-Za-z0-9_-]{22,64}$/;
@@ -26,6 +26,10 @@ const targetSql: Record<ReportKind, string> = {
   assistant: `SELECT m.id FROM public.chat_messages m
     JOIN public.chat_conversations c ON c.id = m.conversation_id
     WHERE m.id = $1::uuid AND c.user_id = $2::uuid AND m.role = 'assistant'`,
+  trip_summary: `SELECT id FROM public.sessions WHERE id = $1::uuid AND user_id = $2::uuid
+    AND jsonb_typeof(gemini_analysis->'summary') = 'string'
+    AND NULLIF(btrim(gemini_analysis->>'summary'), '') IS NOT NULL
+    AND summary->'analysis_outdated' IS DISTINCT FROM 'true'::jsonb`,
   trip_share: `SELECT id FROM public.shared_reports WHERE id = $1::uuid
     AND (expires_at IS NULL OR expires_at > now())`,
   racing_share: `SELECT id FROM public.sim_shares WHERE token_hash = $1
@@ -81,7 +85,8 @@ export function createPlayPolicyRoute(route: 'terms' | 'reports', options: Ident
           const reports = await asServiceTransaction(async (client) => {
             const result = await client.query(`SELECT r.id, r.target_kind AS kind, r.target_id AS target,
               r.reason, r.created_at AS "createdAt", s.lap_id AS "lapId", s.session_id AS "sessionId",
-              CASE WHEN r.target_kind = 'assistant' THEN (
+              CASE WHEN r.target_kind = 'trip_summary' THEN left(t.gemini_analysis->>'summary', 1600)
+              WHEN r.target_kind = 'assistant' THEN (
                 SELECT left(string_agg(left(part.value->>'text', 1600), ' '), 1600)
                 FROM (
                   SELECT value FROM jsonb_array_elements(
@@ -90,6 +95,7 @@ export function createPlayPolicyRoute(route: 'terms' | 'reports', options: Ident
                 ) AS part WHERE part.value->>'type' = 'text'
               ) END AS excerpt
               FROM public.play_content_reports r
+              LEFT JOIN public.sessions t ON r.target_kind = 'trip_summary' AND t.id = r.target_id AND t.user_id = r.reporter_id
               LEFT JOIN public.chat_messages m ON r.target_kind = 'assistant' AND m.id = r.target_id
               LEFT JOIN public.sim_shares s ON r.target_kind = 'racing_share' AND s.id = r.target_id
               WHERE r.status = 'open' ORDER BY r.created_at, r.id LIMIT 50`);
@@ -111,7 +117,7 @@ export function createPlayPolicyRoute(route: 'terms' | 'reports', options: Ident
           const target = report.rows[0];
           if (!target) return 'missing';
           if (decision === 'disable') {
-            if (target.target_kind === 'assistant') return 'invalid';
+            if (isPrivateReport(target.target_kind)) return 'invalid';
             if (target.target_kind === 'trip_share') {
               await client.query(`UPDATE public.shared_reports SET expires_at = now()
                 WHERE id = $1 AND (expires_at IS NULL OR expires_at > now())`, [target.target_id]);
@@ -138,13 +144,14 @@ export function createPlayPolicyRoute(route: 'terms' | 'reports', options: Ident
 
       // IP is supplied by the trusted server adapter. The queue stores neither the IP nor the public token.
       const address = request.headers.get('x-real-ip') || 'unknown';
-      const idToken = kind === 'assistant' ? bearerToken(request) : '';
+      const privateTarget = isPrivateReport(kind);
+      const idToken = privateTarget ? bearerToken(request) : '';
       const claims = idToken ? await identityFromRequest(request, options) : null;
       if (idToken && !claims) return reply(401, { error: 'unauthorized' });
       const reporter = claims
         ? await asIdentity(claims, async (client) => (await client.query<{ id: string | null }>(accountSql)).rows[0].id)
         : null;
-      if (kind === 'assistant' && !reporter) return reply(401, { error: 'unauthorized' });
+      if (privateTarget && !reporter) return reply(401, { error: 'unauthorized' });
 
       const result = await asServiceTransaction(async (client) => {
         const caller = reporter ? 'account:' + reporter : 'address:' + sha256(address);
@@ -153,7 +160,7 @@ export function createPlayPolicyRoute(route: 'terms' | 'reports', options: Ident
         );
         if (limited.rows[0].wait > 0) return { wait: limited.rows[0].wait };
         const key = kind === 'racing_share' ? sha256(target) : target;
-        const found = await client.query<{ id: string }>(targetSql[kind], kind === 'assistant' ? [key, reporter] : [key]);
+        const found = await client.query<{ id: string }>(targetSql[kind], privateTarget ? [key, reporter] : [key]);
         if (!found.rows[0]) return {};
         await client.query(`INSERT INTO public.play_content_reports (reporter_id, target_kind, target_id, reason)
           VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, [reporter, kind, found.rows[0].id, reason]);

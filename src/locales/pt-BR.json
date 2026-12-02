@@ -2901,7 +2901,7 @@
       "moderation": {
         "title": "Denúncias e moderação",
         "p": [
-          "Quando você denuncia uma resposta do assistente, o Xpeed guarda o motivo e uma referência à resposta. Um moderador autorizado pode revisar um trecho dela. Para links compartilhados, a fila guarda o identificador interno do link e o motivo. A moderação pode desativar links abusivos."
+          "Quando você denuncia uma resposta ou um resumo de viagem gerado por IA, o Xpeed guarda o motivo e uma referência ao conteúdo. Um moderador autorizado pode revisar um trecho. Para links compartilhados, a fila guarda o identificador interno do link e o motivo. A moderação pode desativar links abusivos."
         ]
       }
     },
@@ -3008,7 +3008,9 @@
         "privacy": "Dados privados ou falsidade de identidade",
         "spam": "Spam ou fraude",
         "other": "Outro"
-      }
+      },
+      "summary": "Denunciar resumo",
+      "summaryBody": "Um moderador autorizado do Xpeed pode revisar um trecho deste resumo."
     },
     "queue": {
       "title": "Moderação de conteúdo",
@@ -3022,7 +3024,8 @@
       "disable": "Desativar link compartilhado",
       "confirm": "Desativar este link compartilhado?",
       "confirmBody": "Quem tiver o link perderá o acesso. O conteúdo original ficará na conta de quem o compartilhou.",
-      "lap": "ID da volta ou sessão"
+      "lap": "ID da volta ou sessão",
+      "trip_summary": "Resumo de viagem por IA"
     }
   },
   "garageDash": {
