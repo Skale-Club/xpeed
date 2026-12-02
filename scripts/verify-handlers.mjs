@@ -29,7 +29,7 @@ Object.assign(process.env, {
 await build({
   entryPoints: {
     care: 'api/vehicle-care.ts', fuel: 'api/fuel.ts', trips: 'api/trip-checkpoints.ts', media: 'api/shared-media.ts', problems: 'api/sync-problems.ts',
-    identity: 'server/identity.ts', dbroute: 'server/db-route.ts', account: 'server/account-route.ts', recording: 'src/lib/recording-identity.ts',
+    identity: 'server/identity.ts', dbroute: 'server/db-route.ts', account: 'server/account-route.ts', policy: 'server/play-policy-route.ts', recording: 'src/lib/recording-identity.ts',
   },
   outdir: temp, bundle: true, splitting: true, platform: 'node', format: 'esm', outExtension: { '.js': '.mjs' },
   external: ['pg', 'jose', '@supabase/supabase-js'], tsconfig: 'tsconfig.app.json', absWorkingDir: root, logLevel: 'error',
@@ -40,6 +40,7 @@ const media = (await load('media.mjs')).default, problems = (await load('problem
 const { useKeysForTesting } = await load('identity.mjs');
 const { createDbRoute } = await load('dbroute.mjs');
 const { createAccountRoute } = await load('account.mjs');
+const { createPlayPolicyRoute } = await load('policy.mjs');
 const { recordedSessionId } = await load('recording.mjs');
 
 const checks = [];
@@ -161,15 +162,42 @@ try {
     assert.deepEqual((await call(trips, `/api/trip-checkpoints?carId=${carA}`, { bearer: A })).body.items, []);
   });
 
-  await check('shared media: a public link answers without a token, an unknown or foreign one does not', async () => {
-    const link = await query(A, { table: 'shared_reports', action: 'insert', values: { session_id: tripId }, returning: true, select: 'id', shape: 'single' });
+  await check('shared media: publication requires consent, and only the owner can attach media to a public link', async () => {
+    const publish = (bearer) => query(bearer, {
+      table: 'shared_reports', action: 'insert', values: { session_id: tripId },
+      returning: true, select: 'id', shape: 'single',
+    });
+    const unpublished = await publish(A);
+    assert.equal(unpublished.error?.code, '42501');
+    assert.equal(unpublished.error?.message, 'terms_acceptance_required');
+    assert.equal((await query(A, { table: 'shared_reports', action: 'select', select: 'id' })).data.length, 0);
+
+    const terms = createPlayPolicyRoute('terms');
+    const path = '/api/terms-acceptance';
+    const current = await call(terms, path, { bearer: A });
+    assert.equal(current.status, 200);
+    assert.equal(current.body.accepted, false);
+    const accept = (bearer) => call(terms, path, { method: 'POST', bearer, body: { version: current.body.version } });
+    const accepted = await accept(A);
+    assert.equal(accepted.status, 200);
+    assert.equal(accepted.body.accepted, true);
+
+    const link = await publish(A);
     assert.equal(link.error, null, JSON.stringify(link.error));
-    const open = await call(media, `/api/shared-media?id=${link.data.id}`);
+    const publicPath = `/api/shared-media?id=${link.data.id}`;
+    const open = await call(media, publicPath);
     assert.equal(open.status, 200, JSON.stringify(open.body));
     assert.deepEqual(open.body.items ?? [], []);
     assert.equal((await call(media, '/api/shared-media?id=99999999-9999-4999-8999-999999999999')).status, 404);
-    assert.equal((await call(media, `/api/shared-media?id=${link.data.id}`, { method: 'POST', body: { ids: [] }, bearer: B })).status, 404);
-    assert.equal((await call(media, `/api/shared-media?id=${link.data.id}`, { method: 'POST', body: { ids: [] } })).status, 401);
+    const attach = (bearer) => call(media, publicPath, { method: 'POST', body: { ids: [] }, bearer });
+    assert.equal((await attach()).status, 401);
+    const missingConsent = await attach(B);
+    assert.equal(missingConsent.status, 403);
+    assert.equal(missingConsent.body.error, 'terms_acceptance_required');
+    assert.equal((await accept(B)).status, 200);
+    assert.equal((await attach(B)).status, 404);
+    assert.equal((await publish(B)).error?.code, '42501', "consent does not grant access to another person's trip");
+    assert.equal((await attach(A)).status, 200);
   });
 
   await check('problem sync: the person\'s own jobs, nobody else\'s', async () => {
