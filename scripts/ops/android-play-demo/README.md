@@ -18,3 +18,7 @@ Reference material
 - [Android Emulator network capabilities](https://developer.android.com/studio/run/emulator-networking)
 - [Bumble on Android Netsim](https://google.github.io/bumble/platforms/android.html)
 - [ADB screen recording documentation](https://developer.android.com/tools/adb)
+
+Optional Store screenshots
+
+Enable the separate screenshot input to continue after the verified foreground-service video. The driver keeps the real native login and opens the 34-minute Real trip and the Laguna Seca Virtual session in English, Brazilian Portuguese and Spanish through Settings. It exports six unedited 1080 × 1920 PNGs and their checksums only if every locale and record is verified. Native artifacts are separate from mobile-browser previews. Review the exported images before replacing existing Store materials.

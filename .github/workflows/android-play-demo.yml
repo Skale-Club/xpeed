@@ -8,6 +8,10 @@ on:
         type: boolean
         required: true
         default: false
+      store_screenshots:
+        description: Capture six localized Play Store screenshots after the foreground service demo passes
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -115,5 +119,19 @@ jobs:
           path: |
             ${{ runner.temp }}/xpeed-play-demo-evidence/xpeed-connected-device-demo.mp4
             ${{ runner.temp }}/xpeed-play-demo-evidence/assertions.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Capture optional Play Store screenshots from the signed APK
+        if: inputs.store_screenshots
+        run: python scripts/ops/android-play-demo/store_shots.py
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.store_screenshots
+        with:
+          name: xpeed-play-native-store-screenshots
+          path: |
+            ${{ runner.temp }}/xpeed-play-store-screenshots/*.png
+            ${{ runner.temp }}/xpeed-play-store-screenshots/receipt.json
           if-no-files-found: error
           retention-days: 7
