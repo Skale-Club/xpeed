@@ -65,6 +65,7 @@ test('supports read-only inspection, stable hashes and a private profile', async
   assert.equal(first.state, 'empty');
   assert.equal(first.planSha256, again.planSha256);
   assert.equal(first.manifest.tables.sim_profiles[0].visibility, 'private');
+  assert.equal(first.manifest.tables.sim_profiles[0].handle_chosen, true);
   assert.deepEqual(first.manifest.tables.sim_laps.map((row) => [
     row.plausible, row.plausibility.reason, row.social_publication_allowed, row.device_id,
   ]), Array.from({ length: 2 }, () => [false, 'synthetic Play review demo', false, null]));
@@ -90,9 +91,27 @@ test('refuses wrong provider identity and enabled publication', async () => {
   await db.query('DELETE FROM public.play_terms_acceptances WHERE user_id=$1', [reviewer]);
 });
 
-test('passes database joins and triggers on the release schema and recognizes a complete replay', async () => {
-  const plan = await inspectPlayReviewerVirtual(db, opts());
+test('adopts a pristine generated profile without consent and recognizes an exact complete replay', async () => {
+  // Simulate a profile created before the private-by-default release guard.
+  await db.query("INSERT INTO public.play_terms_acceptances(user_id,version) VALUES ($1,'2026-12-02')", [reviewer]);
+  await db.query("INSERT INTO public.sim_profiles(user_id,handle,display_name,created_at,updated_at) VALUES ($1,'driver_ab12cd','Driver AB12',$2,$2)",
+    [reviewer, '2026-12-02T05:43:02.927316+00:00']);
+  await db.query('DELETE FROM public.play_terms_acceptances WHERE user_id=$1', [reviewer]);
+  const initialProfile = (await db.query('SELECT to_jsonb(p) AS profile FROM public.sim_profiles p')).rows[0].profile;
+  await assert.rejects(inspectPlayReviewerVirtual(db, opts()), /reserved handle conflicts/);
+  const shift = '2026-12-02T05:43:02.927317+00:00';
+  await assert.rejects(inspectPlayReviewerVirtual(db, { ...opts(), initialProfile: { ...initialProfile, created_at: shift, updated_at: shift } }), /differs from the pinned snapshot/);
+  const pinned = { ...opts(), initialProfile };
+  const plan = await inspectPlayReviewerVirtual(db, pinned);
+  assert.equal(plan.state, 'empty');
+  assert.deepEqual(plan.manifest.profilePlan, { expected: initialProfile, changes: { visibility: 'private', handle_chosen: true } });
+  assert.deepEqual(plan.manifest.tables.sim_profiles, []);
+  await db.query("UPDATE public.sim_profiles SET visibility='private', handle_chosen=true, updated_at=now() WHERE user_id=$1", [reviewer]);
+  const changed = (await db.query('SELECT to_jsonb(p) AS profile FROM public.sim_profiles p')).rows[0].profile;
+  assert.deepEqual({ ...changed, updated_at: initialProfile.updated_at }, { ...initialProfile, ...plan.manifest.profilePlan.changes });
+  assert.equal((await db.query('SELECT public.has_play_terms($1) AS accepted', [reviewer])).rows[0].accepted, false);
   for (const [table, rows] of Object.entries(plan.manifest.tables)) {
+    if (!rows.length) continue;
     const cols = Object.keys(rows[0]).join(', ');
     await db.query('INSERT INTO public.' + table + ' (' + cols + ') SELECT ' + cols +
       ' FROM jsonb_populate_recordset(NULL::public.' + table + ', $1::jsonb)', [JSON.stringify(rows)]);
@@ -116,9 +135,9 @@ test('passes database joins and triggers on the release schema and recognizes a 
     [catalog.game, catalog.track.id]);
   assert.deepEqual(ranking, [{ items: [] }]);
 
-  const replay = await inspectPlayReviewerVirtual(db, opts());
+  const replay = await inspectPlayReviewerVirtual(db, pinned);
   assert.equal(replay.state, 'present');
   assert.equal(replay.planSha256, plan.planSha256);
   await db.query('UPDATE public.sim_laps SET plausible=true WHERE id=$1', [fixture.result.lapIds[0]]);
-  await assert.rejects(inspectPlayReviewerVirtual(db, opts()), /differs from the plan/);
+  await assert.rejects(inspectPlayReviewerVirtual(db, pinned), /differs from the plan/);
 });
