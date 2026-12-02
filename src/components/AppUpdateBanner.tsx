@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Download, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAppUpdate } from '@/hooks/use-app-update';
+import { isPlayDistribution } from '@/lib/distribution';
 import { ignoreAppUpdate } from '@/lib/app-update-monitor';
 import { useAppUpdateBlocked } from '@/hooks/use-app-update-blocked';
 
@@ -11,7 +12,7 @@ export function AppUpdateBanner() {
   const { update, ignoredBuild } = useAppUpdate();
   const blocked = useAppUpdateBlocked();
 
-  if (!update?.available || ignoredBuild === update.required) return null;
+  if (isPlayDistribution() || !update?.available || ignoredBuild === update.required) return null;
 
   return (
     <div className="flex flex-wrap items-center gap-3 border-b border-primary/30 bg-primary/10 px-4 py-2 text-sm" role="status">

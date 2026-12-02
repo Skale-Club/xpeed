@@ -5,6 +5,7 @@ import App from "./App.tsx";
 import "./index.css";
 import { i18nReady } from "./lib/i18n";
 import { installPreloadErrorReload, startPwaUpdates } from "./lib/pwa-update";
+import { isPlayDistribution } from "./lib/distribution";
 import { installErrorReporter } from "./lib/error-reporter";
 import { getAccessToken } from "./lib/auth/google";
 import { publicAppUrl } from "./lib/trips";
@@ -20,7 +21,8 @@ installErrorReporter({ baseUrl: publicAppUrl, getToken: getAccessToken, disabled
 
 // Register the service worker and keep an always-open app up to date
 // (periodic update checks; the swap waits until no trip is being recorded).
-if (import.meta.env.PROD) {
+// The bundled Play app receives its web assets from the app bundle.
+if (import.meta.env.PROD && !isPlayDistribution()) {
   startPwaUpdates(registerSW);
 }
 

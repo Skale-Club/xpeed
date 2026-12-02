@@ -2778,6 +2778,7 @@
     "controls": "Car status and notifications"
   },
   "appVersion": {
+    "openPlay": "Open in Google Play",
     "loading": "Loading version…",
     "unknown": "Updates are checked automatically when you are online.",
     "outdated": "An update is available for your app.",

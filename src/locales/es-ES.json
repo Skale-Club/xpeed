@@ -2778,6 +2778,7 @@
     "controls": "Estado del coche y notificaciones"
   },
   "appVersion": {
+    "openPlay": "Abrir en Google Play",
     "loading": "Cargando versión…",
     "unknown": "Las actualizaciones se comprueban automáticamente cuando hay conexión.",
     "outdated": "Hay una actualización disponible para tu aplicación.",

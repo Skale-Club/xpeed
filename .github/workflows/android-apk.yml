@@ -6,6 +6,7 @@ name: Android APK
 #
 # Only main publishes to that release. Other branches (feat/android-app) build and
 # keep the APKs as a workflow artifact, so a feature push never replaces the app people download.
+# A manual Play build produces a signed AAB artifact for upload to Play Console.
 on:
   push:
     branches: [main, feat/android-app]
@@ -13,6 +14,10 @@ on:
     inputs:
       signing_info_only:
         description: Print public signing certificate fingerprints without building or publishing APKs
+        type: boolean
+        default: false
+      play_bundle:
+        description: Build only the signed Google Play App Bundle (AAB)
         type: boolean
         default: false
 
@@ -96,7 +101,12 @@ jobs:
         run: npm run test:functions
 
       - name: Build web app
-        run: npm run build
+        shell: bash
+        run: |
+          if [[ "$VITE_ANDROID_DISTRIBUTION" == play ]]; then
+            export VITE_ENABLE_VIRTUAL=true
+          fi
+          npm run build
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
@@ -107,6 +117,7 @@ jobs:
           VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
           # Set the repository variable VITE_DATA_API=true at the cutover; unset keeps Supabase.
           VITE_DATA_API: ${{ vars.VITE_DATA_API }}
+          VITE_ANDROID_DISTRIBUTION: ${{ inputs.play_bundle && 'play' || 'sideload' }}
 
       - name: Validate Google native login configuration
         run: node scripts/prepare-android-google.mjs
@@ -117,6 +128,8 @@ jobs:
 
       - name: Copy web app into the Android project
         run: npx cap sync android
+        env:
+          CAP_SERVER_URL: ''
 
       - uses: actions/setup-java@v4
         with:
@@ -125,9 +138,40 @@ jobs:
           cache: gradle
 
       - name: Restore signing key
-        run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/xpeed-release.p12"
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          umask 077
+          test -n "$KEYSTORE_BASE64"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/xpeed-release.p12"
+          test -s "$RUNNER_TEMP/xpeed-release.p12"
+
+      - name: Build signed Google Play App Bundle
+        if: inputs.play_bundle
+        working-directory: android
+        run: ./gradlew --no-daemon bundleRelease
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/xpeed-release.p12
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+
+      - name: Verify and collect signed App Bundle
+        if: inputs.play_bundle
+        shell: bash
+        run: |
+          bundle=android/app/build/outputs/bundle/release/app-release.aab
+          LC_ALL=C jarsigner -verify -J-Duser.language=en "$bundle" | grep -Fx 'jar verified.'
+          cp "$bundle" xpeed-play.aab
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.play_bundle
+        with:
+          name: xpeed-play-aab-${{ github.run_number }}
+          path: xpeed-play.aab
+          if-no-files-found: error
 
       - name: Build signed APK
+        if: ${{ !inputs.play_bundle }}
         working-directory: android
         run: ./gradlew --no-daemon assembleRelease
         env:
@@ -136,16 +180,19 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
 
       - name: Collect offline APK
+        if: ${{ !inputs.play_bundle }}
         run: cp android/app/build/outputs/apk/release/app-release.apk xpeed-offline.apk
 
       # Second variant: the app loads the production site instead of the bundled
       # copy, so web changes reach phones without reinstalling (capacitor.config.ts).
       - name: Point the app at the live site
+        if: ${{ !inputs.play_bundle }}
         run: npx cap sync android
         env:
           CAP_SERVER_URL: https://xpeed.skale.club
 
       - name: Build signed live-site APK
+        if: ${{ !inputs.play_bundle }}
         working-directory: android
         run: ./gradlew --no-daemon assembleRelease
         env:
@@ -156,9 +203,11 @@ jobs:
       # The default download: loads the deployed site, so every web deploy reaches
       # phones without reinstalling. Only native changes need a new APK.
       - name: Collect live-site APK (default)
+        if: ${{ !inputs.play_bundle }}
         run: cp android/app/build/outputs/apk/release/app-release.apk xpeed.apk
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.play_bundle }}
         with:
           name: xpeed-apk-${{ github.run_number }}
           path: |
@@ -166,7 +215,7 @@ jobs:
             xpeed-offline.apk
 
       - name: Publish to the android-latest release
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && !inputs.play_bundle
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

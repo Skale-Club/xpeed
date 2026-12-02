@@ -4,6 +4,7 @@ import i18n from '@/lib/i18n';
 import { AppVersion } from './AppVersion';
 import { AppUpdateBanner } from './AppUpdateBanner';
 import type { ApkUpdate } from '@/lib/app-update';
+import { PLAY_STORE_URL } from '@/lib/distribution';
 const state = vi.hoisted(() => ({ native: true, blocked: false, checked: true, ignoredBuild: null as number | null, update: null as ApkUpdate | null }));
 vi.mock('@/hooks/use-app-update', () => ({ useAppUpdate: () => state }));
 vi.mock('@/lib/obd/native-ble', () => ({ isNativeApp: () => state.native }));
@@ -15,7 +16,10 @@ beforeEach(async () => {
     installed: 76, installedVersion: '1.0.76', required: 77, latest: 79, available: true, bundled: false, downloadUrl: '/xpeed.apk',
   } });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
 it('shows the installed version and update action without technical check/reload controls', () => {
   render(<AppVersion />);
   expect(screen.getByTestId('app-version')).toHaveTextContent('Version 1.0.76 (build 76)');
@@ -47,4 +51,12 @@ it('shows no notification or download for a current native installation', () => 
   render(<><AppVersion /><AppUpdateBanner /></>);
   expect(screen.getByText('Your app is up to date.')).toBeInTheDocument();
   expect(screen.queryByRole('link')).not.toBeInTheDocument();
+});
+
+it('shows the Play listing and installed version even if the update state contains an APK', () => {
+  vi.stubEnv('VITE_ANDROID_DISTRIBUTION', 'play');
+  render(<><AppVersion /><AppUpdateBanner /></>);
+  expect(screen.getByTestId('app-version')).toHaveTextContent('Version 1.0.76 (build 76)');
+  expect(screen.getAllByRole('link')).toHaveLength(1);
+  expect(screen.getByRole('link', { name: 'Open in Google Play' })).toHaveAttribute('href', PLAY_STORE_URL);
 });
