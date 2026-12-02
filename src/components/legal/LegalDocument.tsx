@@ -4,17 +4,19 @@ import { BrandLockup } from '@/components/BrandLockup';
 import { Button } from '@/components/ui/button';
 import { LANGUAGES, currentLanguage } from '@/lib/languages';
 import { cn } from '@/lib/utils';
+import { TERMS_VERSION } from '../../../shared/play-policy';
 
 // The two public legal pages (/privacy and /terms). One layout, the words live in the `legal` block of the locale
 // files. No sign-in, no data, plain markup: a header, a "last updated" date, an anchor index and short sections.
 
 /** The day the texts were last changed. Change it together with the texts. */
-export const LEGAL_UPDATED = '2026-11-13';
-/** Where the Privacy settings page lives (export and delete). */
+export const LEGAL_UPDATED = TERMS_VERSION;
+/** Racing data controls, separate from full account deletion. */
 export const PRIVACY_SETTINGS_PATH = '/virtual/privacy';
+export const ACCOUNT_DELETION_PATH = '/delete-account';
 
 type Doc = 'privacy' | 'terms';
-type LinkKind = 'settings' | 'privacy';
+type LinkKind = 'settings' | 'privacy' | 'deletion';
 interface SectionSpec {
   id: string;
   items?: boolean;
@@ -33,6 +35,7 @@ const SECTIONS: Record<Doc, SectionSpec[]> = {
     { id: 'where' },
     { id: 'rights', items: true, after: true, link: 'settings' },
     { id: 'third', items: true },
+    { id: 'moderation' },
     { id: 'children' },
     { id: 'changes' },
   ],
@@ -45,7 +48,7 @@ const SECTIONS: Record<Doc, SectionSpec[]> = {
     { id: 'warranty' },
     { id: 'liability' },
     { id: 'companion' },
-    { id: 'ending', link: 'settings' },
+    { id: 'ending', link: 'deletion' },
     { id: 'changes' },
     { id: 'law' },
   ],
@@ -63,22 +66,14 @@ function Item({ text }: { text: string }) {
   );
 }
 
-/** The contact line: the e-mail from VITE_CONTACT_EMAIL when set (text and mailto link), else where to go instead. */
+/** Public contact details. Deployments can configure a different support inbox. */
 export function ContactLine() {
   const { t } = useTranslation();
-  const email = (import.meta.env.VITE_CONTACT_EMAIL as string | undefined)?.trim();
-  if (email) {
-    return (
-      <p data-testid="legal-contact-email">
-        <span>{t('legal.contact.label', 'E-mail')}: </span>
-        <a href={`mailto:${email}`} className="select-all font-medium text-primary underline underline-offset-2">{email}</a>
-      </p>
-    );
-  }
+  const email = (import.meta.env.VITE_CONTACT_EMAIL as string | undefined)?.trim() || 'support@xpeed.skale.club';
   return (
-    <p data-testid="legal-contact-fallback">
-      {t('legal.contact.without', 'Xpeed does not publish an e-mail address yet. Meanwhile you can export and delete your data yourself on the privacy settings page, without having to talk to anyone.')}{' '}
-      <Link to={PRIVACY_SETTINGS_PATH} className="font-medium text-primary underline underline-offset-2">{t('legal.links.settings', 'Privacy settings')}</Link>
+    <p data-testid="legal-contact-email">
+      <span>{t('legal.contact.label')}: </span>
+      <a href={`mailto:${email}`} className="select-all break-all font-medium text-primary underline underline-offset-2">{email}</a>
     </p>
   );
 }
@@ -126,9 +121,10 @@ export default function LegalDocument({ doc }: { doc: Doc }) {
     return Array.isArray(value) ? (value as string[]) : [];
   };
 
-  const linkFor = (kind: LinkKind) => kind === 'settings'
-    ? <Link to={PRIVACY_SETTINGS_PATH} className="font-medium text-primary underline underline-offset-2">{t('legal.links.settings', 'Privacy settings')}</Link>
-    : <Link to="/privacy" className="font-medium text-primary underline underline-offset-2">{t('legal.links.privacy', 'Privacy Policy')}</Link>;
+  const paths: Record<LinkKind, string> = { settings: PRIVACY_SETTINGS_PATH, deletion: ACCOUNT_DELETION_PATH, privacy: '/privacy' };
+  const linkFor = (kind: LinkKind) => (
+    <Link to={paths[kind]} className="font-medium text-primary underline underline-offset-2">{t(`legal.links.${kind}`)}</Link>
+  );
 
   const contactTitle = t('legal.contact.title', 'Contact');
 
@@ -181,6 +177,7 @@ export default function LegalDocument({ doc }: { doc: Doc }) {
               )}
               {section.after && list(`legal.${doc}.${section.id}.after`).map((text) => <p key={text}>{text}</p>)}
               {section.link && <p>{linkFor(section.link)}</p>}
+              {doc === 'privacy' && section.id === 'rights' && <p>{linkFor('deletion')}</p>}
             </div>
           </section>
         ))}

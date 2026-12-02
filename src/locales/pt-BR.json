@@ -2791,15 +2791,15 @@
     "links": {
       "privacy": "Política de Privacidade",
       "terms": "Termos de Uso",
-      "settings": "Configurações de privacidade"
+      "settings": "Configurações de privacidade",
+      "deletion": "Excluir sua conta Xpeed"
     },
     "updated": "Última atualização: {{date}}",
     "index": "Nesta página",
     "contact": {
       "title": "Contato",
       "body": "Para tirar dúvidas, pedir seus dados ou exercer qualquer direito desta página:",
-      "label": "E-mail",
-      "without": "O Xpeed ainda não publica um endereço de e-mail. Enquanto isso, você mesmo pode exportar e apagar seus dados na página de configurações de privacidade, sem precisar falar com ninguém."
+      "label": "E-mail"
     },
     "privacy": {
       "title": "Política de Privacidade",
@@ -2812,13 +2812,12 @@
       },
       "data": {
         "title": "Quais dados guardamos",
-        "p": [
-          "Guardamos dados em dois grupos, conforme o que você usa."
-        ],
+        "p": [],
         "items": [
-          "Carro real: sua conta (o número de telefone ou o e-mail da conta Google com que você entra), seus carros, as viagens e suas leituras, os códigos de falha, os registros de combustível e de manutenção e as fotos que você mesmo adiciona.",
-          "Jogos de corrida (Virtual): a telemetria das voltas enviada pelo Xpeed Companion (velocidade, pedais, volante, posição na pista, combustível, dados de pneus e freios e detalhes da sessão, como o clima), os nomes do jogo, da pista e do carro, os tempos de volta e de setor, o nome do seu computador e a data em que ele foi visto pela última vez, um perfil com apelido e nome de exibição, amigos, links compartilhados e relatórios.",
-          "Relatórios técnicos de erro: quando uma página ou o Xpeed Companion falha, um relatório curto (texto do erro, nome da página, versão do app, família do navegador ou do Windows, hora) vai só para o servidor do próprio Xpeed, sem e-mails, telefones, tokens nem consultas de endereço. Guardado por 30 dias."
+          "Conta: seu identificador de acesso (telefone ou e-mail da conta Google) e o nome associado à conta, se houver.",
+          "Real: dados do veículo (incluindo chassi opcional), viagens, leituras OBD2, códigos de falha, registros de combustível e manutenção e fotos e vídeos que você adiciona, incluindo comprovantes de abastecimento. O Xpeed não coleta localização por GPS.",
+          "Virtual: voltas e traçados do Companion, com posições no simulador, controles, tempos, combustível, pneus, freios e condições da sessão. Guardamos nomes de jogos, pistas e carros, nome do dispositivo e última conexão, nome e apelido do perfil, amigos, links compartilhados e denúncias.",
+          "Diagnóstico técnico: falhas do app ou do Companion podem enviar ao servidor do Xpeed o texto do erro, a tela, a versão, a plataforma e o horário. Removemos dados de contato, tokens e parâmetros de URL e guardamos os relatórios por 30 dias."
         ]
       },
       "companion": {
@@ -2835,9 +2834,9 @@
       "profile": {
         "title": "Perfil público e links compartilhados",
         "p": [
-          "Seu perfil é público por padrão. Nas configurações do perfil você escolhe, quando quiser, entre público, só amigos ou privado.",
-          "Um perfil público mostra o nome de exibição, o apelido, as melhores voltas e as posições nos rankings. O e-mail, o telefone e o nome da conta nunca aparecem. Se você não escolher um nome, geramos um nome padrão para aparecer no lugar.",
-          "Um link de compartilhamento mostra a volta para qualquer pessoa que tenha o link, até você revogá-lo ou ele expirar."
+          "No modo Virtual, você pode deixar o perfil público, só para amigos ou privado. Perfis criados antes do aceite dos termos começam privados.",
+          "Um perfil público mostra seu nome de exibição, apelido, melhores voltas e posições. Os dados de acesso nunca são exibidos. O Xpeed sugere um nome até você escolher um.",
+          "Quem tiver o link pode ver a volta, sessão ou relatório de diagnóstico compartilhado e as fotos ou vídeos da viagem que você selecionou. O acesso dura até o link expirar ou ser desativado."
         ]
       },
       "why": {
@@ -2872,7 +2871,7 @@
           "retirada do consentimento, a qualquer momento."
         ],
         "after": [
-          "Para exercer: use as opções de exportar e de apagar na página de configurações de privacidade ou fale com a gente pelo contato abaixo. Para parar de enviar voltas, revogue o computador na sua conta. Se achar que tratamos seus dados de forma errada, você pode reclamar à autoridade de proteção de dados do seu país (no Brasil, a ANPD)."
+          "Para exportar ou apagar apenas dados de corrida, use a privacidade do modo Virtual. Para excluir toda a conta Xpeed e os dados dos modos Real e Virtual, use a página de exclusão de conta. Para outros pedidos, fale conosco. Você também pode recorrer à autoridade de proteção de dados."
         ]
       },
       "third": {
@@ -2883,8 +2882,8 @@
         "items": [
           "Login: o Google (Firebase) confirma seu número por mensagem de texto ou a sua conta Google. No login por telefone no navegador, o Google reCAPTCHA também é usado.",
           "Fontes: as páginas carregam fontes do Google Fonts, então o Google recebe o seu endereço IP quando uma página abre.",
-          "IA, só no Carro real: o provedor de IA (OpenRouter e o modelo escolhido) recebe dados só quando o recurso age: ao salvar uma viagem que mereça resumo (dados do carro, duração, códigos de falha e leituras resumidas), nas perguntas ao assistente (com os problemas abertos, viagens recentes e manutenção do carro) e na leitura da foto de um recibo de combustível. Nada dos jogos de corrida vai para a IA.",
-          "Chassi (VIN): se você digita o chassi para preencher os dados do carro, ele é consultado no decodificador público NHTSA vPIC, dos EUA.",
+          "IA: o OpenRouter e o modelo escolhido recebem suas perguntas, histórico relevante e contexto quando um recurso de IA é usado no Real ou no Virtual. No Real, podem receber dados do carro, resumos das leituras e falhas, viagens recentes, problemas, manutenção ou imagens de comprovantes de abastecimento. Para responder a perguntas e orientar no Virtual, podem receber dados do jogo, carro, pista, volta e sessão.",
+          "Consulta opcional de chassi: se você usar o decodificador de VIN, o número do chassi é enviado ao serviço público NHTSA vPIC nos Estados Unidos.",
           "GitHub: o download do Companion e do app Android é um link do GitHub, e o app Android consulta lá se há versão nova. O GitHub vê o pedido (por exemplo, o endereço IP)."
         ]
       },
@@ -2899,11 +2898,17 @@
         "p": [
           "Podemos atualizar este texto. A data de \"Última atualização\" no topo mostra a versão em vigor. Em mudanças importantes, vamos avisar no app."
         ]
+      },
+      "moderation": {
+        "title": "Denúncias e moderação",
+        "p": [
+          "Quando você denuncia uma resposta do assistente, o Xpeed guarda o motivo e uma referência à resposta. Um moderador autorizado pode revisar um trecho dela. Para links compartilhados, a fila guarda o identificador interno do link e o motivo. A moderação pode desativar links abusivos."
+        ]
       }
     },
     "terms": {
       "title": "Termos de Uso",
-      "intro": "Ao criar uma conta ou usar o Xpeed, você concorda com estes termos. Eles são curtos de propósito.",
+      "intro": "Estes termos regem o uso do Xpeed. Aceite a versão atual no app antes de publicar ou enviar conteúdo para outras pessoas verem.",
       "service": {
         "title": "O que é o Xpeed",
         "p": [
@@ -2918,14 +2923,14 @@
         ]
       },
       "content": {
-        "title": "Nomes e conteúdo público",
+        "title": "Conteúdo e conduta",
         "p": [
-          "Apelidos, nomes de exibição e qualquer texto público seguem estas regras:"
+          "Estas regras valem para perfis, links compartilhados, fotos, vídeos e outros conteúdos que você usa ou compartilha no Xpeed. Você pode denunciar conteúdo impróprio ou respostas da IA pelo app. No modo Virtual, também pode denunciar perfis e voltas e bloquear outros pilotos."
         ],
         "items": [
-          "nada ofensivo ou discriminatório;",
-          "nada que se passe por outra pessoa, equipe ou marca;",
-          "nada que você não tenha o direito de publicar."
+          "São proibidos exploração sexual, conteúdo sexual envolvendo menores, ameaças de violência, assédio, discurso de ódio e ataques discriminatórios.",
+          "São proibidos spam, fraude, falsidade de identidade e divulgação de dados privados de terceiros sem permissão.",
+          "Compartilhe somente conteúdo que você tem direito de publicar. O Xpeed pode remover conteúdo abusivo ou suspender contas que violem estes termos."
         ]
       },
       "fair": {
@@ -2963,13 +2968,13 @@
       "ending": {
         "title": "Encerramento",
         "p": [
-          "Você pode apagar a sua conta quando quiser, na página de configurações de privacidade; isso apaga os seus dados. Podemos suspender ou encerrar contas que violem estes termos, e o serviço pode mudar ou acabar."
+          "Você pode pedir a exclusão completa da conta Xpeed a qualquer momento. A privacidade do modo Virtual tem uma opção separada para apagar dados de corrida. Podemos suspender contas que violem estes termos."
         ]
       },
       "changes": {
         "title": "Mudanças nos termos",
         "p": [
-          "Podemos atualizar estes termos. A data de \"Última atualização\" no topo mostra a versão em vigor. Continuar a usar o Xpeed depois de uma mudança significa que você a aceita."
+          "A data acima identifica a versão vigente. Se os termos mudarem, aceite a nova versão no app antes de voltar a publicar conteúdo."
         ]
       },
       "law": {
@@ -2978,6 +2983,47 @@
           "Estes termos seguem a lei do país onde o operador do serviço está estabelecido."
         ]
       }
+    },
+    "acceptance": {
+      "body": "Aceite os Termos de Uso vigentes para publicar ou compartilhar conteúdo.",
+      "agree": "Aceito os Termos de Uso",
+      "failed": "Não foi possível verificar ou salvar seu aceite. Tente novamente.",
+      "retry": "Tentar novamente"
+    },
+    "report": {
+      "answer": "Denunciar resposta",
+      "share": "Denunciar conteúdo",
+      "answerBody": "Um moderador autorizado do Xpeed pode revisar um trecho desta resposta.",
+      "shareBody": "Envie este link compartilhado ao Xpeed para revisão.",
+      "reason": "Motivo",
+      "choose": "Escolha um motivo",
+      "send": "Enviar denúncia",
+      "sent": "Denúncia enviada. Obrigado.",
+      "limited": "Muitas denúncias. Tente mais tarde.",
+      "failed": "Não foi possível enviar a denúncia. Tente novamente.",
+      "reasons": {
+        "sexual": "Conteúdo sexual ou exploração",
+        "violence": "Violência ou ameaças",
+        "hate": "Ódio ou discriminação",
+        "harassment": "Assédio",
+        "privacy": "Dados privados ou falsidade de identidade",
+        "spam": "Spam ou fraude",
+        "other": "Outro"
+      }
+    },
+    "queue": {
+      "title": "Moderação de conteúdo",
+      "open": "Ver denúncias em aberto",
+      "empty": "Nenhuma denúncia de conteúdo em aberto.",
+      "assistant": "Resposta do assistente",
+      "trip_share": "Relatório de diagnóstico compartilhado",
+      "racing_share": "Link de corrida compartilhado",
+      "inspect": "Abrir relatório compartilhado",
+      "dismiss": "Dispensar",
+      "disable": "Desativar link compartilhado",
+      "confirm": "Desativar este link compartilhado?",
+      "confirmBody": "Quem tiver o link perderá o acesso. O conteúdo original ficará na conta de quem o compartilhou.",
+      "lap": "ID da volta ou sessão"
     }
   },
   "garageDash": {
