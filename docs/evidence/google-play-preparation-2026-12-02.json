@@ -1,6 +1,6 @@
 {
-  "observedAt": "2026-12-02T12:49:21.066Z",
-  "status": "internal release available; production preparation and foreground-service video pending",
+  "observedAt": "2026-12-02T14:18:38.926Z",
+  "status": "published on Google Play production in Brazil and the United States; public Install availability verified signed out",
   "applicationSourceSha": "849b40a9c038dc8fa83d5410a25ebb64dbf039f3",
   "package": "club.skale.xpeed",
   "aab": {
@@ -22,7 +22,7 @@
       "noNativeSoLibraries": true,
       "noAdvertisingId": true
     },
-    "status": "verified and uploaded; version 188 available to internal testers",
+    "status": "verified and uploaded; version 188 published on the production track and available to internal testers",
     "playInstalled": false,
     "hardwareBluetoothVerified": false,
     "bytes": 10587442,
@@ -116,13 +116,13 @@
         "sha256": "97f46f9b48793d88452acd311bbe52049639d43a96d6ca5b030f45786e525a0c"
       }
     ],
-    "nativeScreenshotsVerified": false,
+    "nativeScreenshotsVerified": true,
     "dataSafetyTypes": 16,
     "consolePackageAvailabilityVerified": true,
     "consoleLegalAcceptancePending": false,
     "pendingLegalConfirmations": [],
     "playAppCreated": true,
-    "submitted": false,
+    "submitted": true,
     "playAppId": "4974549945242126997",
     "developerId": "9003252933054961379",
     "advertisingId": false,
@@ -163,12 +163,14 @@
       "protectedCredentialProvided": true,
       "optionalPartnerDeviceUse": false
     },
-    "listingStatus": "three locale descriptions, icon and feature graphic saved as draft; native screenshots pending",
+    "listingStatus": "published in three listing locales with two mobile-browser app screenshots per locale; locally verified native APK captures retained for a future update",
     "foregroundServiceDeclaration": {
       "type": "connectedDevice",
       "task": "Continuous data transfer to an external device",
       "videoRequired": true,
-      "status": "not saved; verified demonstration video pending"
+      "status": "submitted in the published change set",
+      "videoUrl": "https://drive.google.com/file/d/1xZXWiODQV3SK7Dppxv7Src_BwnsB2X8y/view",
+      "videoSha256": "93a90a9a8191257011f1a192a97f99269e3b147d7c44ab841554dc79c90fbf1a"
     },
     "internal": {
       "trackId": "4701537047176764249",
@@ -202,13 +204,58 @@
       "created": 6,
       "readbackVerified": true,
       "existingCertificatesPreserved": true
+    },
+    "published": true,
+    "productionRelease": {
+      "trackId": "4699962353588979461",
+      "releaseId": 1,
+      "versionCode": 188,
+      "countries": [
+        "BR",
+        "US"
+      ],
+      "rolloutPercent": 100,
+      "managedPublishing": false,
+      "changesSubmitted": 13,
+      "submittedAtApproximate": "2026-12-02T13:53:00Z",
+      "publishedBy": "2026-12-02T14:18:38.926Z",
+      "publicUrl": "https://play.google.com/store/apps/details?id=club.skale.xpeed",
+      "anonymousReadbackSha256": "3d40e67e28b48d140a1be9eb80976d92431eaa386565c2661cd983c0744492ab",
+      "anonymousReadback": [
+        {
+          "url": "https://play.google.com/store/apps/details?id=club.skale.xpeed&gl=US&hl=en_US",
+          "country": "US",
+          "authenticated": false,
+          "cookiesSent": false,
+          "status": 200,
+          "title": "Xpeed - Apps on Google Play",
+          "heading": "Xpeed",
+          "installButtons": [
+            "Install"
+          ],
+          "unavailable": false
+        },
+        {
+          "url": "https://play.google.com/store/apps/details?id=club.skale.xpeed&gl=BR&hl=pt_BR",
+          "country": "BR",
+          "authenticated": false,
+          "cookiesSent": false,
+          "status": 200,
+          "title": "Xpeed â€“ Apps no Google Play",
+          "heading": "Xpeed",
+          "installButtons": [
+            "Instalar"
+          ],
+          "unavailable": false
+        }
+      ],
+      "playInstalledVerified": false
     }
   },
   "nativeDemo": {
-    "runId": 46884019045,
-    "toolingSourceSha": "b890303875d8cfe684bb7de475c7d931cba2894d",
+    "toolingSourceSha": "668194e42158f0f414ea06113344d0b31e63e562",
     "applicationInputsComparedToProduction": true,
-    "status": "running; genuine native sign-in, service proof and screenshot outcomes remain separate",
+    "status": "verified in the official local Android emulator after genuine native sign-in",
     "adapter": "simulated ELM327 over the Android Bluetooth stack",
     "priorAttempts": [
       {
@@ -250,32 +297,104 @@
       {
         "runId": 46882362679,
         "result": "failed before boot: cold Ubuntu FFmpeg download exceeded the short timeout"
+      },
+      {
+        "runId": 46884019045,
+        "result": "timed out awaiting the verification-code form with Chrome CAPTCHA visible"
+      },
+      {
+        "runId": 46885824998,
+        "result": "normal sign-in stopped at a Chrome image CAPTCHA before code entry"
+      },
+      {
+        "runId": 46888119021,
+        "result": "normal sign-in stopped at a Chrome image CAPTCHA before code entry; zero artifacts"
       }
     ],
     "emulatorBooted": true,
     "signedApkInstalled": true,
-    "videoVerified": false,
-    "nativeScreenshotsVerified": false,
-    "safeDiagnostic": {
-      "codeFormLabel": false,
-      "codeFormEditText": false,
-      "phoneErrorLabels": [],
-      "chromeForeground": true,
-      "chromeScreenMarkers": [
-        "welcome_to_chrome",
-        "use_without_account",
-        "terms",
-        "by_continuing"
-      ],
-      "firebaseRecaptchaForeground": false,
-      "firebaseCodes": []
+    "videoVerified": true,
+    "nativeScreenshotsVerified": true,
+    "localEvidence": {
+      "emulatorApiLevel": 36,
+      "origin": "Signed universal APK derived from Google Play bundle 188, installed on local Android API 36 emulator",
+      "versionCode": 188,
+      "apkSha256": "bc3d44138cd7c38e66aed851f92deee71fd7416249d5a3e3f5791c01b01ea27b",
+      "signatureMatchedAabUploadCertificate": true,
+      "nativePhoneSignIn": true,
+      "captchaSolvedOrBypassed": false,
+      "playInstalled": false,
+      "physicalObdHardware": false,
+      "adapterLinkClosedAndNotificationRemovedOnDisconnect": true,
+      "backgroundServiceAndNotificationObserved": true,
+      "bleTelemetryContinuedInBackground": true,
+      "fixtureCounts": {
+        "ignition": true,
+        "gatt_link_open": false,
+        "stationary_rpm_reads": 42,
+        "stationary_speed_reads": 42
+      },
+      "video": {
+        "url": "https://drive.google.com/file/d/1xZXWiODQV3SK7Dppxv7Src_BwnsB2X8y/view",
+        "sha256": "93a90a9a8191257011f1a192a97f99269e3b147d7c44ab841554dc79c90fbf1a",
+        "assertionsSha256": "d46943ff01c745f158b22995f779812ddf65348bd8dd0ef268e194c789de0ded",
+        "durationSeconds": 24.35,
+        "width": 1080,
+        "height": 1984,
+        "label": "Android emulator · simulated Bluetooth adapter and telemetry"
+      },
+      "screenshots": {
+        "receiptSha256": "16a7bc684d0aa02a9450e5b108c63b40f31f8ff425d5063401bf2e9a8c971f99",
+        "uploadedToPlay": false,
+        "images": [
+          {
+            "file": "en-real-trip.png",
+            "sha256": "d0221e5c8b1d5ce2a7516b1b6fe6ea9de013a6a1c123aff914d057328e70fa7c",
+            "width": 1080,
+            "height": 1920
+          },
+          {
+            "file": "en-virtual-session.png",
+            "sha256": "e4fc0f7abe410ac59cb4d3102eaefe15b184fe4fae39bb6e69c97f58dc96918f",
+            "width": 1080,
+            "height": 1920
+          },
+          {
+            "file": "pt-BR-real-trip.png",
+            "sha256": "8113937066a1c2cd7d226216a61bdc6726abfc15923e5e250c9494e1bbb40989",
+            "width": 1080,
+            "height": 1920
+          },
+          {
+            "file": "pt-BR-virtual-session.png",
+            "sha256": "ad4e6d731f909a38d61d7700458fc124b98c78a7354ef8d3620e19b5dcb35c4e",
+            "width": 1080,
+            "height": 1920
+          },
+          {
+            "file": "es-ES-real-trip.png",
+            "sha256": "771e3432a8fc3019919f72f5f5928aa46356ab27f6a0a18eda1ccdae78f3963d",
+            "width": 1080,
+            "height": 1920
+          },
+          {
+            "file": "es-ES-virtual-session.png",
+            "sha256": "0ca716915695038019185818bba541694cd4d710769d45228878a8366f31de06",
+            "width": 1080,
+            "height": 1920
+          }
+        ],
+        "receiptOriginNote": "The capture script hardcoded the hosted workflow's API 35 label. The local source emulator was API 36, confirmed by ro.build.version.sdk."
+      }
     }
   },
   "journal": "https://app.notion.com/p/42ab7a6861218114af6bc453ca89930a",
   "integrationState": {
-    "productionAndMain": "849b40a9c038dc8fa83d5410a25ebb64dbf039f3",
-    "nativeToolingDev": "b890303875d8cfe684bb7de475c7d931cba2894d",
+    "nativeToolingDev": "668194e42158f0f414ea06113344d0b31e63e562",
     "applicationInputsMatchProduction": true,
-    "helperChangesNotDeployed": true
+    "helperChangesNotDeployed": true,
+    "nativeToolingTestsPassed": 24,
+    "mainAlignment": "Normal CI and automatic deployment authorized for the release closeout; the runtime SHA above records the state at the public-store observation.",
+    "productionRuntimeSourceAtObservation": "849b40a9c038dc8fa83d5410a25ebb64dbf039f3"
   }
 }
