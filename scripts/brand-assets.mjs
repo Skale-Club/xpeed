@@ -31,6 +31,29 @@ function tileSvg(size, { radius = 0.22, markScale = 0.66, shape = 'rounded' } = 
 const out = (rel) => path.join(root, rel);
 const png = (svg, rel) => sharp(Buffer.from(svg)).png().toFile(out(rel));
 
+/** Play masks the square icon. The feature graphic keeps the canonical tile on the app background. */
+async function playStoreAssets() {
+  const listing = 'android/store-listing';
+  await sharp(Buffer.from(tileSvg(512, { shape: 'square' })))
+    .ensureAlpha()
+    .png()
+    .toFile(out(listing + '/icon-512.png'));
+
+  const tile = await sharp(Buffer.from(tileSvg(512))).resize(256, 256).png().toBuffer();
+  await sharp({
+    create: { width: 1024, height: 500, channels: 3, background: DARK },
+  })
+    .composite([{ input: tile, gravity: 'centre' }])
+    .removeAlpha()
+    .png()
+    .toFile(out(listing + '/feature-graphic-1024x500.png'));
+}
+
+if (process.argv.includes('--play-store-only')) {
+  await playStoreAssets();
+  process.exit(0);
+}
+
 /** ICO container holding PNG images (supported by every current browser). */
 async function ico(sizes, rel) {
   const images = await Promise.all(sizes.map((s) => sharp(Buffer.from(tileSvg(s))).png().toBuffer()));
@@ -96,5 +119,7 @@ for (const dir of fs.readdirSync(out(res)).filter((d) => d.startsWith('drawable'
   await png(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${DARK}"/>
     <rect x="${(width - t) / 2}" y="${(height - t) / 2}" width="${t}" height="${t}" rx="${t * 0.22}" fill="${YELLOW}"/>${mark(width / 2, height / 2, t * 0.66, DARK)}</svg>`, file);
 }
+
+await playStoreAssets();
 
 console.log('Brand assets regenerated from branding/mark.svg');

@@ -1,4 +1,5 @@
 import { User } from 'lucide-react';
+import { ContentReportButton } from '@/components/legal/ContentReportButton';
 import { BrandLogo } from '@/components/BrandLogo';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
@@ -45,6 +46,9 @@ export function MessageList({ messages, isLoading }: MessageListProps) {
                             </div>
                         ) : (
                             <p className="whitespace-pre-wrap">{message.content}</p>
+                        )}
+                        {message.role === 'assistant' && message.id && (
+                            <ContentReportButton kind="assistant" target={message.id} />
                         )}
                     </div>
 

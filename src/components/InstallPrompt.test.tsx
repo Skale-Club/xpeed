@@ -3,6 +3,7 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import i18n from '@/lib/i18n';
 import { InstallPrompt } from './InstallPrompt';
 import { APK_URL } from '@/lib/app-update';
+import { PLAY_STORE_URL } from '@/lib/distribution';
 import { installKind } from '@/lib/device';
 
 const native = vi.hoisted(() => ({ on: false }));
@@ -19,6 +20,7 @@ afterEach(() => {
   asDevice(ANDROID);
   native.on = false;
   localStorage.clear();
+  vi.unstubAllEnvs();
 });
 
 describe('install offer', () => {
@@ -42,6 +44,14 @@ describe('install offer', () => {
     cleanup();
     render(<InstallPrompt />);
     expect(screen.queryByTestId('install-prompt')).not.toBeInTheDocument();
+  });
+
+  it('only offers the Play listing if the install offer renders in a Play build', () => {
+    vi.stubEnv('VITE_ANDROID_DISTRIBUTION', 'play');
+    render(<InstallPrompt />);
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Open in Google Play' })).toHaveAttribute('href', PLAY_STORE_URL);
+    expect(screen.queryByText(/allow installing apps from this browser/)).not.toBeInTheDocument();
   });
 
   it('on iPhone: Safari steps and no Bluetooth, never the Android app', () => {

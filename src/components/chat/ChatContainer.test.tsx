@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import i18n from '@/lib/i18n';
 
-const h = vi.hoisted(() => ({ messages: vi.fn(), reply: vi.fn(), save: vi.fn(), conversations:vi.fn() }));
+const h = vi.hoisted(() => ({ messages: vi.fn(), reply: vi.fn(), save: vi.fn(), conversations:vi.fn(), report: vi.fn() }));
 const conversation = (id: string) => ({ id, title: id, car_profile_id: `car-${id}`, updated_at: '2026-10-28T00:00:00Z' });
 vi.mock('@/contexts/CarsContext', () => ({ useCarsContext: () => ({ selectedCar: { id: 'car-current', name: 'Current car' } }) }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
@@ -13,6 +13,7 @@ vi.mock('@/lib/chat/db', () => ({
   createConversation: async () => conversation('New'), deleteConversation: async () => {},
   buildChatContext: async (id: string) => ({ vehicle: { name: id }, sessionCount: 0 }),
 }));
+vi.mock('@/lib/play-policy-client', () => ({ playPolicyRequest: h.report }));
 import { ChatContainer } from './ChatContainer';
 
 function deferred<T>() {
@@ -35,7 +36,10 @@ beforeEach(async () => {
   h.conversations.mockResolvedValue([conversation('A'),conversation('B')]);
   await i18n.changeLanguage('en');
   h.messages.mockImplementation(async (id: string) => [message(`History ${id}`)]);
-  h.save.mockResolvedValue({});
+  h.save.mockImplementation(async (_conversation: string, role: 'user' | 'assistant') => ({
+    id: role === 'assistant' ? '11111111-1111-4111-8111-111111111111' : 'saved-question',
+  }));
+  h.report.mockResolvedValue({ reported: true });
   h.reply.mockResolvedValue('Answer');
 });
 afterEach(cleanup);
@@ -129,4 +133,19 @@ it('starts a blank conversation from a labelled action in history and uses the a
   sendQuestion();
   await waitFor(() => expect(h.save).toHaveBeenCalledWith('New', 'user', [{ type: 'text', text: 'My question' }]));
   await screen.findByText('Answer');
+});
+
+it('reports a new assistant reply with its stored ID and a fixed reason', async () => {
+  render(<ChatContainer isOpen onClose={() => {}} />);
+  sendQuestion();
+  await screen.findByText('Answer');
+  fireEvent.click(screen.getByRole('button', { name: 'Report answer' }));
+  expect(screen.getByRole('button', { name: 'Send report' })).toBeDisabled();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Reason' }), { target: { value: 'harassment' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send report' }));
+  expect(await screen.findByText('Report sent. Thank you.')).toBeInTheDocument();
+  expect(h.report).toHaveBeenCalledWith('content-reports', {
+    authenticated: true, method: 'POST',
+    body: { kind: 'assistant', target: '11111111-1111-4111-8111-111111111111', reason: 'harassment' },
+  });
 });

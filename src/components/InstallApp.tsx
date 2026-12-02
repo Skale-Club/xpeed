@@ -2,6 +2,7 @@ import { Download, Plus, Share, BluetoothOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { APK_URL } from '@/lib/app-update';
+import { isPlayDistribution, PLAY_STORE_URL } from '@/lib/distribution';
 import { cn } from '@/lib/utils';
 
 /** Numbered how-to list, shared by the install offers. */
@@ -25,6 +26,11 @@ function Steps({ steps }: { steps: { icon?: JSX.Element; text: string }[] }) {
  */
 export function AndroidAppDownload({ className, onDownload }: { className?: string; onDownload?: () => void }) {
   const { t } = useTranslation();
+  if (isPlayDistribution()) {
+    return <Button asChild className={cn('w-full gap-2', className)}>
+      <a href={PLAY_STORE_URL}><Download className="h-4 w-4" />{t('appVersion.openPlay', 'Open in Google Play')}</a>
+    </Button>;
+  }
   return (
     <div className={cn('space-y-3', className)} data-testid="android-app-download">
       <Button asChild className="w-full gap-2">

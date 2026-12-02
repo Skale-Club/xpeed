@@ -1,3 +1,4 @@
+import { ContentReportButton } from '@/components/legal/ContentReportButton';
 import { Suspense, lazy, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -280,6 +281,7 @@ export function PublicSharePage() {
       ) : share ? (
         share.kind === 'lap' ? <LapView share={share} token={token} /> : <SessionView share={share} token={token} />
       ) : null}
+      {share && !query.isError && <ContentReportButton key={token} kind="racing_share" target={token} />}
       <CompanionBanner />
     </Frame>
   );

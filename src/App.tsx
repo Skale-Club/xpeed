@@ -15,6 +15,7 @@ import { HandleGate } from "@/components/social/HandleGate";
 import { NAV } from "@/lib/mode-nav";
 import { ObdScannerProvider } from "@/contexts/ObdScannerContext";
 import PrivateRoute from "@/components/PrivateRoute";
+import { TermsAcceptance } from '@/components/legal/TermsAcceptance';
 import { PageLoader } from "@/components/PageLoader";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { PageRefreshProvider, usePageRefresh } from '@/contexts/PageRefreshContext';
@@ -25,6 +26,7 @@ import { useModes } from '@/contexts/ModesContext';
 const Index = lazy(() => import("./pages/Index"));
 const SessionDetail = lazy(() => import("./pages/SessionDetail"));
 const HistoryPage = lazy(() => import("./pages/HistoryPage"));
+const DeleteAccountPage = lazy(() => import("./pages/DeleteAccountPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const CarsPage = lazy(() => import("./pages/CarsPage"));
 const OnboardingPage = lazy(() => import("./pages/OnboardingPage"));
@@ -86,6 +88,7 @@ const AuthenticatedLayout = () => {
  const { user } = useAuth();
  return (
   <PrivateRoute>
+    <TermsAcceptance />
     <CarsProvider key={user?.id}>
       <ObdScannerProvider>
         <VehicleNotificationsProvider><RealCarObservers /><PageRefreshProvider><ProtectedScreen /></PageRefreshProvider></VehicleNotificationsProvider>
@@ -148,6 +151,7 @@ const router = createBrowserRouter(createRoutesFromElements(
     {/* The public page of the Windows app (download, steps, games): no sign-in. */}
     <Route path="/companion" element={<PublicLayout><CompanionPage /></PublicLayout>} />
     {/* The legal texts: public, no sign-in. */}
+    <Route path="/delete-account" element={<PublicLayout><DeleteAccountPage /></PublicLayout>} />
     <Route path="/privacy" element={<PublicLayout><PrivacyPage /></PublicLayout>} />
     <Route path="/terms" element={<PublicLayout><TermsPage /></PublicLayout>} />
     {/* A shared lap or session: open to anybody with the link, signed in or not. */}

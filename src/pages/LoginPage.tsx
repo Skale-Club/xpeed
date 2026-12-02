@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { APK_URL } from '@/lib/app-update';
+import { isPlayDistribution, PLAY_STORE_URL } from '@/lib/distribution';
 import { GoogleIdentityButton } from '@/components/auth/GoogleIdentityButton';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -135,7 +136,7 @@ export default function LoginPage() {
             </> : <>
               <h2 className="text-xl font-bold">{t('auth.nativeUpdateTitle')}</h2>
               <p className="text-sm text-muted-foreground">{t('auth.nativeUpdateHint')}</p>
-              <Button asChild className="w-full"><a href={APK_URL}>{t('appVersion.update', 'Update app')}</a></Button>
+              <Button asChild className="w-full"><a href={isPlayDistribution() ? PLAY_STORE_URL : APK_URL}>{t('appVersion.update', 'Update app')}</a></Button>
             </>}
           </div>
         </div>

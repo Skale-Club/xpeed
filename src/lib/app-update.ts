@@ -7,6 +7,7 @@
 // build" in the release notes). The offline APK carries the web app inside
 // and needs every build.
 
+import { isPlayDistribution, PLAY_STORE_URL } from '@/lib/distribution';
 import { isNativeApp } from '@/lib/obd/native-ble';
 
 export const OFFLINE_APK_URL = 'https://github.com/Skale-Club/xpeed/releases/download/android-latest/xpeed-offline.apk';
@@ -50,10 +51,11 @@ export async function checkApkUpdate(force = false): Promise<ApkUpdate | null> {
       const info = await App.getInfo();
       const installed = Number(info.build);
       if (!Number.isSafeInteger(installed) || installed < 1) return null;
-      const bundled = !isLiveSiteApp();
+      const play = isPlayDistribution();
+      const bundled = play || !isLiveSiteApp();
       const status: ApkUpdate = { installed, installedVersion: info.version, required: null, latest: null, bundled,
-        available: false, downloadUrl: bundled ? OFFLINE_APK_URL : APK_URL };
-      if (navigator.onLine === false) return status;
+        available: false, downloadUrl: play ? PLAY_STORE_URL : bundled ? OFFLINE_APK_URL : APK_URL };
+      if (play || navigator.onLine === false) return status;
       try {
         const res = await fetch(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store', signal: AbortSignal.timeout(15000) });
         if (!res.ok) return status;

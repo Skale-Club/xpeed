@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { checkApkUpdate, findAppUpdate, OFFLINE_APK_URL, parseReleaseBuild, requiredBuild } from './app-update';
+import { APK_URL, checkApkUpdate, findAppUpdate, OFFLINE_APK_URL, parseReleaseBuild, requiredBuild } from './app-update';
+import { PLAY_STORE_URL } from './distribution';
 
 const mocks = vi.hoisted(() => ({ native: false, build: '58', getInfo: vi.fn() }));
 vi.mock('@/lib/obd/native-ble', () => ({ isNativeApp: () => mocks.native }));
@@ -11,7 +12,10 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ body: 'Build 70 from main @ abc1234. Native build 58 @ def5678.' }) }));
   Object.defineProperty(window, 'location', { configurable: true, value: { ...window.location, hostname: 'xpeed.skale.club' } });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 describe('app update check', () => {
   it('reads the build number CI writes in the release notes', () => {
@@ -42,7 +46,29 @@ describe('app update check', () => {
 
   it('requires an APK when the installed native build is too old', async () => {
     mocks.native = true; mocks.build = '57';
-    expect(await checkApkUpdate(true)).toMatchObject({ installed: 57, required: 58, latest: 70, available: true });
+    expect(await checkApkUpdate(true)).toMatchObject({ installed: 57, required: 58, latest: 70, available: true, downloadUrl: APK_URL });
+    expect(fetch).toHaveBeenCalledWith('https://api.github.com/repos/Skale-Club/xpeed/releases/tags/android-latest', expect.any(Object));
+  });
+
+  it('keeps the Play version visible and never checks GitHub for APK updates', async () => {
+    vi.stubEnv('VITE_ANDROID_DISTRIBUTION', 'play');
+    mocks.native = true;
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    try {
+      expect(await checkApkUpdate(true)).toEqual({
+        installed: 58,
+        installedVersion: '0.1.58',
+        required: null,
+        latest: null,
+        available: false,
+        bundled: true,
+        downloadUrl: PLAY_STORE_URL,
+      });
+      expect(await findAppUpdate()).toBeNull();
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      online.mockRestore();
+    }
   });
 
   it('keeps the installed version visible offline without making a release request', async () => {

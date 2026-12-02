@@ -25,6 +25,9 @@ import { LANGUAGES, currentLanguage } from '@/lib/languages';
 import type { ConsumptionUnit, Currency, VolumeUnit } from '@/lib/fuel-units';
 import { PageHeader } from '@/components/ui/page-header';
 
+import { accountDeletionCopy } from '@/lib/account-deletion-copy';
+import { DELETE_ACCOUNT_PATH } from '@/lib/account-deletion';
+
 const McpTokensSection = lazy(() => import('@/components/McpTokensSection'));
 
 /** What to install on this device: the Android app, Safari's home-screen icon, or nothing. */
@@ -223,6 +226,7 @@ export default function SettingsPage() {
             </p>
             <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm" data-testid="legal-links">
               <Link to="/privacy" className="text-primary underline underline-offset-2">{t('legal.links.privacy', 'Privacy Policy')}</Link>
+              <Link to={DELETE_ACCOUNT_PATH} className="text-primary underline underline-offset-2">{accountDeletionCopy(i18n.resolvedLanguage).settings}</Link>
               <Link to="/terms" className="text-primary underline underline-offset-2">{t('legal.links.terms', 'Terms of Use')}</Link>
             </p>
           </CardContent>

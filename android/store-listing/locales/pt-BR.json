@@ -1,0 +1,5 @@
+{
+  "title": "Xpeed",
+  "shortDescription": "Controle a manutenção, leia dados OBD2 e compare voltas no simulador.",
+  "fullDescription": "O Xpeed reúne o histórico do seu carro e os dados das suas voltas no simulador.\n\nReal\nRegistre abastecimentos e manutenções. Conecte um adaptador OBD2 com Bluetooth Low Energy (BLE) para registrar viagens, ler os dados disponíveis do veículo e entender os códigos de falha em linguagem simples. Para ler dados OBD2, você precisa de um veículo compatível e de um adaptador OBD2 BLE separado.\n\nVirtual\nVeja suas sessões, compare voltas e acompanhe seus melhores tempos. Para gravar e sincronizar novas voltas, instale o Xpeed Companion em um PC com Windows e um simulador compatível, e vincule o Companion à sua conta Xpeed."
+}

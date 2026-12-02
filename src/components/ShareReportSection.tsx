@@ -70,6 +70,10 @@ function SessionSharing({ session }: ShareProps) {
       }
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return; // closed the share sheet
+      if ((err as { message?: string })?.message === 'terms_acceptance_required') {
+        toast({ title: t('legal.acceptance.body'), variant: 'destructive' });
+        return;
+      }
       console.error(err);
       toast({ title: t('tripDetail.shareFailed', "Couldn't create the link"), variant: 'destructive' });
     } finally {
@@ -84,6 +88,10 @@ function SessionSharing({ session }: ShareProps) {
       setLinks((current) => current.filter((l) => l.id !== id));
       toast({ title: t('sharing.turnedOff', 'Link turned off'), variant: 'success' });
     } catch (err) {
+      if ((err as { message?: string })?.message === 'terms_acceptance_required') {
+        toast({ title: t('legal.acceptance.body'), variant: 'destructive' });
+        return;
+      }
       console.error(err);
       toast({ title: t('sharing.turnOffFailed', "Couldn't turn the link off"), variant: 'destructive' });
     }

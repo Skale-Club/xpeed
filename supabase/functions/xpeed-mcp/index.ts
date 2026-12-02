@@ -218,10 +218,24 @@ serve(async (req) => {
     // Path A: our own OAuth JWT (iss === APP_URL)
     if (payload && payload.iss === APP_URL && jwtSecret) {
       const verified = await verifyXpeedJWT(rawToken, jwtSecret);
-      if (verified && verified.sub) {
-        userId = verified.sub;
-      } else {
+      if (!verified || typeof verified.sub !== "string" || !verified.sub) {
         return jsonRpcError(null, -32001, "Unauthorized: invalid Xpeed OAuth JWT", 401, true);
+      }
+      // A previously issued access token can outlive the account.
+      try {
+        const { data: account, error } = await db
+          .from("app_accounts")
+          .select("id")
+          .eq("id", verified.sub)
+          .maybeSingle();
+        if (error) throw error;
+        if (account?.id !== verified.sub) {
+          return jsonRpcError(null, -32001, "Unauthorized: invalid Xpeed OAuth JWT", 401, true);
+        }
+        userId = verified.sub;
+      } catch (error) {
+        console.error("xpeed-mcp OAuth account lookup failed:", error instanceof Error ? error.message : "database lookup failed");
+        return jsonRpcError(null, -32603, "Internal error", 500);
       }
     } else {
       // Path B: Google Cloud ID token (or a legacy session during rollout)

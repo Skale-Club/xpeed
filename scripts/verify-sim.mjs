@@ -35,7 +35,7 @@ Object.assign(process.env, {
 await build({
   entryPoints: {
     pair: 'api/sim/pair.ts', laps: 'api/sim/laps.ts', codes: 'api/sim/codes.ts', devices: 'api/sim/devices.ts', link: 'api/sim/link.ts', tracks: 'api/sim/tracks.ts', me: 'api/sim/me.ts', games: 'api/sim/games.ts', reference: 'api/sim/reference.ts', v1: 'api/sim/v1.ts', shared: 'api/sim/_shared.ts', upload: 'api/sim/_upload.ts', health: 'server/health.ts', webserver: 'server/index.ts',
-    lapfile: 'src/lib/sim/lap-file.ts', serverdb: 'server/db.ts', identity: 'server/identity.ts', dbroute: 'server/db-route.ts', account: 'server/account-route.ts',
+    lapfile: 'src/lib/sim/lap-file.ts', serverdb: 'server/db.ts', identity: 'server/identity.ts', dbroute: 'server/db-route.ts', account: 'server/account-route.ts', policy: 'server/play-policy-route.ts',
   },
   outdir: temp, bundle: true, splitting: true, platform: 'node', format: 'esm', outExtension: { '.js': '.mjs' },
   external: ['pg', 'jose', '@supabase/supabase-js'], tsconfig: 'tsconfig.app.json', absWorkingDir: root, logLevel: 'error', plugins: [edgeFunctions],
@@ -58,6 +58,7 @@ const { gzipLap } = await load('lapfile.mjs');
 const { useKeysForTesting } = await load('identity.mjs');
 const { createDbRoute } = await load('dbroute.mjs');
 const { createAccountRoute } = await load('account.mjs');
+const { createPlayPolicyRoute } = await load('policy.mjs');
 
 const checks = [];
 // The in-memory limiters and the database's upload counters (sim_rate) both start from zero for every check.
@@ -1126,8 +1127,23 @@ try {
     const hidden = await ask(a.token);
     assert.equal(hidden.body.lapId, lapOf(ids.A, 1800));
     assert.equal(hidden.body.kind, 'personal');
-    // a public driver's lap is returned, with the display name
-    await setPublic(ids.B, 'public');
+    // B's original upload worked without consent; publishing it requires accepting the current terms.
+    const profilePath = '/api/sim/v1/profile';
+    const publishProfile = () => call(v1, profilePath, { method: 'PATCH', bearer: B, body: { visibility: 'public' } });
+    const rejected = await publishProfile();
+    assert.equal(rejected.status, 403);
+    assert.equal(rejected.body.error, 'terms_acceptance_required');
+    const terms = createPlayPolicyRoute('terms');
+    const termsPath = '/api/terms-acceptance';
+    const current = await call(terms, termsPath, { bearer: B });
+    assert.equal(current.status, 200);
+    assert.equal(current.body.accepted, false);
+    const accepted = await call(terms, termsPath, { bearer: B, method: 'POST', body: { version: current.body.version } });
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+    assert.equal(accepted.body.accepted, true);
+
+    // A public driver's lap is returned with the display name.
+    assert.equal((await publishProfile()).status, 200);
     const shared = await ask(a.token);
     assert.equal(shared.body.lapId, lapOf(ids.B, 1500));
     assert.equal(shared.body.kind, 'best');
