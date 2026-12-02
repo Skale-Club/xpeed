@@ -1,10 +1,12 @@
 import { useTranslation } from 'react-i18next';
+import { V1Error } from '@/lib/sim/v1-client';
 import { socialErrorKey, type SocialErrorKey } from '@/lib/sim/social-client';
 
 /** The sentence for an error of the social side, in the person's language. Never names a table, an account or an e-mail. */
 export function useErrorText(): (error: unknown) => string {
   const { t } = useTranslation();
   return (error) => {
+    if (error instanceof V1Error && error.code === 'terms_acceptance_required') return t('legal.acceptance.body');
     const texts: Record<SocialErrorKey, string> = {
       generic: t('social.errors.generic', 'That did not work. Try again in a moment.'),
       offline: t('social.errors.offline', 'Could not connect. Check your connection and try again.'),

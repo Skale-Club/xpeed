@@ -62,7 +62,25 @@ try {
       await db.query("INSERT INTO public.session_photos(session_id,user_id,storage_path) VALUES($1,$2,$3)",[trip,A,`${A}/photo.png`]);
       await db.query("INSERT INTO public.maintenance_events(user_id,car_profile_id,event_type,performed_at) VALUES($1,$2,'inspection','2026-10-29')",[A,car]);
       await db.query("INSERT INTO public.vehicle_issues(id,user_id,car_profile_id,canonical_key,title,severity,first_seen_at,last_seen_at) VALUES($1,$2,$3,'coolant_temp','Hot','serious',now(),now())",[issue,A,car]);
-      await db.query('INSERT INTO public.shared_reports(id,user_id,session_id) VALUES($1,$2,$3)',[share,A,trip]);
+      const publish = () => db.query('INSERT INTO public.shared_reports(id,user_id,session_id) VALUES($1,$2,$3)', [share, A, trip]);
+      await check('publishing a Real diagnostic share requires the current terms', async () => {
+        assert.equal((await db.query('SELECT public.my_play_terms() AS accepted')).rows[0].accepted, false);
+        await assert.rejects(publish(), (error) => error.message === 'terms_acceptance_required');
+        assert.equal((await db.query('SELECT public.accept_play_terms($1) AS accepted', ['previous-version'])).rows[0].accepted, false);
+        assert.equal((await db.query('SELECT public.accept_play_terms($1) AS accepted', ['2026-12-02'])).rows[0].accepted, true);
+        assert.equal((await db.query('SELECT public.my_play_terms() AS accepted')).rows[0].accepted, true);
+        await publish();
+        await assert.rejects(db.query('SELECT id FROM public.play_content_reports'), { code: '42501' });
+      });
+      await check('Companion can create a private driver before publication consent', async () => {
+        await db.exec('RESET ROLE');
+        await db.query('SELECT public.sim_ensure_profile($1)', [B]);
+        assert.equal((await db.query('SELECT visibility FROM public.sim_profiles WHERE user_id = $1', [B])).rows[0].visibility, 'private');
+        await assert.rejects(db.query("UPDATE public.sim_profiles SET visibility = 'public' WHERE user_id = $1", [B]),
+          (error) => error.message === 'terms_acceptance_required');
+        await db.query("UPDATE public.sim_profiles SET display_name = 'Private driver' WHERE user_id = $1", [B]);
+        await asUser(A);
+      });
       await db.query("INSERT INTO storage.objects(bucket_id,name) VALUES('session-csv',$1)",[`${A}/original.csv`]);
       await asUser(B);
       await check('B cannot list A trips, readings, flags, issues, chat, maintenance, photos or storage',async () => {

@@ -20,7 +20,10 @@ export default async function handler(req: Request): Promise<Response> {
       const bearer = req.headers.get('authorization')?.match(/^Bearer (.+)$/i)?.[1];
       if (!bearer) return reply({ error: 'unauthorized' }, 401);
       userId = await backend.userId(bearer);
-    if (!userId) return reply({ error: 'unauthorized' },401);
+      if (!userId) return reply({ error: 'unauthorized' }, 401);
+      const terms = await db.rpc('has_play_terms', { p_user: userId });
+      if (terms.error) throw terms.error;
+      if (terms.data !== true) return reply({ error: 'terms_acceptance_required' }, 403);
     }
     const { data: report, error } = await db.from('shared_reports').select('id,session_id,user_id,expires_at').eq('id', id).maybeSingle();
     if (error) throw error;

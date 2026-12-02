@@ -2790,15 +2790,15 @@
     "links": {
       "privacy": "Privacy Policy",
       "terms": "Terms of Use",
-      "settings": "Privacy settings"
+      "settings": "Privacy settings",
+      "deletion": "Delete your Xpeed account"
     },
     "updated": "Last updated: {{date}}",
     "index": "On this page",
     "contact": {
       "title": "Contact",
       "body": "For questions, to ask for your data or to use any right on this page:",
-      "label": "E-mail",
-      "without": "Xpeed does not publish an e-mail address yet. Meanwhile you can export and delete your data yourself on the privacy settings page, without having to talk to anyone."
+      "label": "E-mail"
     },
     "privacy": {
       "title": "Privacy Policy",
@@ -2811,13 +2811,12 @@
       },
       "data": {
         "title": "Which data we keep",
-        "p": [
-          "We keep data in two groups, depending on what you use."
-        ],
+        "p": [],
         "items": [
-          "Real car: your account (the phone number or the Google account e-mail you sign in with), your cars, trips and their readings, fault codes, fuel and maintenance records and the photos you add yourself.",
-          "Racing games (Virtual): the lap telemetry sent by Xpeed Companion (speed, pedals, steering, position on the track, fuel, tyre and brake data and session details such as the weather), the game, track and car names, lap and sector times, your computer's name and the date it was last seen, a profile with a handle and display name, friends, shared links and reports.",
-          "Technical error reports: when a page or Xpeed Companion fails, a short report (error text, page name, app version, browser or Windows family, time) goes to Xpeed's own server only, with e-mails, phone numbers, tokens and address queries removed. Kept 30 days."
+          "Account: your sign-in identifier (phone number or Google account email) and any name associated with your account.",
+          "Real: vehicle details (including an optional VIN), trips, OBD2 readings and fault codes, fuel and maintenance records, and the photos and videos you add, including fuel receipts. Xpeed does not collect GPS location.",
+          "Virtual: laps and track layouts from Companion, including simulator positions, controls, timing, fuel, tyres, brakes and session conditions. We keep the game, track and car names, device name and last connection, profile name and handle, friends, share links and reports.",
+          "Diagnostics: app or Companion errors may send error text, the screen, app version, platform and time to Xpeed's server. We redact contact details, tokens and URL queries and keep reports for 30 days."
         ]
       },
       "companion": {
@@ -2834,9 +2833,9 @@
       "profile": {
         "title": "Public profile and shared links",
         "p": [
-          "Your profile is public by default. In the profile settings you can choose public, friends only or private at any time.",
-          "A public profile shows your display name, handle, best laps and rankings. Your e-mail, phone number and account name are never shown. If you do not pick a name, we generate a default one to show instead.",
-          "A share link shows the lap to anyone who has the link, until you revoke it or it expires."
+          "You can set your Virtual profile to public, friends only or private. New profiles created before you accept the terms start private.",
+          "A public profile shows your display name, handle, best laps and rankings. Sign-in details are never shown. Xpeed generates a display name until you choose one.",
+          "A share link lets anyone with the link see the shared lap, session or diagnostic report and the trip photos or videos you selected for sharing. Access lasts until the link expires or is disabled."
         ]
       },
       "why": {
@@ -2871,7 +2870,7 @@
           "withdrawal of consent, at any time."
         ],
         "after": [
-          "To use them: use the export and delete options on the privacy settings page, or contact us as described below. To stop sending laps, revoke the computer in your account. If you think we handle your data wrongly, you can complain to the data protection authority of your country."
+          "To export or erase only Virtual racing data, use Virtual privacy settings. To delete your entire Xpeed account and its Real and Virtual data, use the account-deletion page. For other requests, contact us below. You can complain to your data protection authority."
         ]
       },
       "third": {
@@ -2882,8 +2881,8 @@
         "items": [
           "Sign-in: Google (Firebase) confirms your number by text message or your Google account. Google reCAPTCHA is also used for phone sign-in in the browser.",
           "Fonts: the pages load fonts from Google Fonts, so Google receives your IP address when a page opens.",
-          "AI, Real car only: the AI provider (OpenRouter and the model chosen) receives data only when the feature acts: when a trip worth a summary is saved (car details, duration, fault codes and summarised readings), in questions to the assistant (with the car's open problems, recent trips and maintenance) and when a fuel receipt photo is read. Nothing from racing games goes to the AI.",
-          "VIN: if you type a VIN to fill in the car's details, it is looked up in the public NHTSA vPIC decoder, in the USA.",
+          "AI: OpenRouter and the selected model receive your prompts, relevant chat history and feature context when Real or Virtual AI runs. Real features may send car details, summaries of readings and fault codes, recent trips, open problems, maintenance or fuel receipt images. Virtual questions and coaching may send game, car, track, lap and session data used to answer you.",
+          "Optional VIN lookup: if you use VIN decoding, the VIN is sent to the public NHTSA vPIC service in the United States.",
           "GitHub: the download of Companion and of the Android app is a GitHub link, and the Android app checks there for a new version. GitHub sees the request (for example your IP address)."
         ]
       },
@@ -2898,11 +2897,17 @@
         "p": [
           "We may update this text. The \"Last updated\" date at the top shows the version in force. For important changes, we will tell you in the app."
         ]
+      },
+      "moderation": {
+        "title": "Content reports and moderation",
+        "p": [
+          "If you flag an assistant reply, Xpeed stores the reason and a reference to that reply. An authorized moderator can review an excerpt of the flagged reply. If you report a shared link, the queue stores its internal record ID and reason. Moderators may disable abusive links."
+        ]
       }
     },
     "terms": {
       "title": "Terms of Use",
-      "intro": "By creating an account or using Xpeed you agree to these terms. They are short on purpose.",
+      "intro": "These terms govern use of Xpeed. Accept the current version in the app before publishing or uploading content for others to see.",
       "service": {
         "title": "What Xpeed is",
         "p": [
@@ -2917,14 +2922,14 @@
         ]
       },
       "content": {
-        "title": "Names and public content",
+        "title": "Content and conduct",
         "p": [
-          "Handles, display names and any public text follow these rules:"
+          "These rules apply to profiles, shared links, photos, videos and other content you use or share through Xpeed. You can report objectionable content or AI replies in the app. Virtual users can also report profiles and laps and block other drivers."
         ],
         "items": [
-          "nothing offensive or discriminatory;",
-          "nothing that impersonates another person, team or brand;",
-          "nothing you have no right to publish."
+          "No sexual exploitation or sexual content involving minors, violent threats, targeted harassment, hate speech or discriminatory attacks.",
+          "No spam, fraud, impersonation or sharing someone else's private information without permission.",
+          "Only share content you have permission to publish. Xpeed may remove abusive content or suspend accounts that violate these terms."
         ]
       },
       "fair": {
@@ -2962,13 +2967,13 @@
       "ending": {
         "title": "Ending an account",
         "p": [
-          "You can delete your account whenever you like on the privacy settings page; that deletes your data. We may suspend or close accounts that break these terms, and the service may change or end."
+          "You can request full deletion of your Xpeed account at any time. Virtual privacy settings offer a separate option to erase racing data. We may suspend accounts that break these terms."
         ]
       },
       "changes": {
         "title": "Changes to the terms",
         "p": [
-          "We may update these terms. The \"Last updated\" date at the top shows the version in force. Continuing to use Xpeed after a change means you accept it."
+          "The date above identifies the current version. If the terms change, accept the new version in the app before publishing content again."
         ]
       },
       "law": {
@@ -2977,6 +2982,47 @@
           "These terms follow the law of the country where the service operator is established."
         ]
       }
+    },
+    "acceptance": {
+      "body": "Accept the current Terms of Use to publish content or share it with others.",
+      "agree": "I accept the Terms of Use",
+      "failed": "We couldn't check or save your acceptance. Try again.",
+      "retry": "Try again"
+    },
+    "report": {
+      "answer": "Report answer",
+      "share": "Report content",
+      "answerBody": "An authorized Xpeed moderator can review an excerpt of this reply.",
+      "shareBody": "Send this shared link to Xpeed for review.",
+      "reason": "Reason",
+      "choose": "Choose a reason",
+      "send": "Send report",
+      "sent": "Report sent. Thank you.",
+      "limited": "Too many reports. Try again later.",
+      "failed": "We couldn't send your report. Try again.",
+      "reasons": {
+        "sexual": "Sexual content or exploitation",
+        "violence": "Violence or threats",
+        "hate": "Hate or discrimination",
+        "harassment": "Harassment",
+        "privacy": "Private information or impersonation",
+        "spam": "Spam or fraud",
+        "other": "Other"
+      }
+    },
+    "queue": {
+      "title": "Content moderation",
+      "open": "View open content reports",
+      "empty": "There are no open content reports.",
+      "assistant": "Assistant reply",
+      "trip_share": "Shared diagnostic report",
+      "racing_share": "Shared racing link",
+      "inspect": "Open shared report",
+      "dismiss": "Dismiss",
+      "disable": "Disable shared link",
+      "confirm": "Disable this shared link?",
+      "confirmBody": "People with this link will lose access. The original content stays in its owner’s account.",
+      "lap": "Lap or session ID"
     }
   },
   "garageDash": {

@@ -251,12 +251,11 @@ function ChatDialog({ isOpen, onClose, scope, restoreFocus, selectedCar, cars = 
             if (!canContinue()) return;
 
             // Save assistant message
-            const assistantMessageId = crypto.randomUUID();
-            await saveMessage(conversationId, 'assistant', [{ type: 'text', text: responseText }]);
+            const savedAnswer = await saveMessage(conversationId, 'assistant', [{ type: 'text', text: responseText }]);
             if (!canContinue()) return;
 
             if (version === viewVersion.current) setMessages(prev => [...prev, {
-                id: assistantMessageId,
+                id: savedAnswer.id,
                 role: 'assistant',
                 content: responseText,
             }]);

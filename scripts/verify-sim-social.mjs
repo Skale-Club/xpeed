@@ -105,6 +105,7 @@ try {
     const r = await accounts(new Request('http://x/api/account', { method: 'POST', headers: { authorization: `Bearer ${tokens[name]}` } }));
     assert.equal(r.status, 200);
     ids[name] = (await r.json()).id;
+    await direct.query('INSERT INTO public.play_terms_acceptances(user_id, version) VALUES ($1, $2)', [ids[name], '2026-12-02']);
     const email = `${name.toLowerCase()}.secret@example.com`;
     await direct.query('UPDATE public.app_accounts SET email = $2, full_name = $3, phone = $4 WHERE id = $1', [ids[name], email, fullName, phone]);
     secrets.push(email, `${name.toLowerCase()}.secret`, fullName, phone, `uid-${name.toLowerCase()}`, ids[name]);
