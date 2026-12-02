@@ -11,6 +11,16 @@ from store_shots import LANGUAGES, locate_combined, translations
 
 
 class StoreShotTests(unittest.TestCase):
+    def test_bottom_navigation_excludes_overview_metric_with_same_label(self):
+        tree = ET.fromstring("""
+            <hierarchy>
+              <node package="club.skale.xpeed" text="Sessions" clickable="true" bounds="[42,1100][400,1280]"/>
+              <node package="club.skale.xpeed" content-desc="Sessions" clickable="true" bounds="[267,1690][543,1859]"/>
+              <node package="club.skale.xpeed" text="Sessions" clickable="false" bounds="[341,1790][469,1827]"/>
+            </hierarchy>
+        """)
+        self.assertEqual(store_shots.bottom_navigation(tree, "Sessions"), (405, 1774))
+
     def test_receipt_distinguishes_native_screenshots_from_current_build_fgs_evidence(self):
         for verified_commit in (None, "older-build", "current-build"):
             with (
@@ -49,6 +59,14 @@ class StoreShotTests(unittest.TestCase):
         """)
         self.assertEqual(locate_combined(tree, "Laguna Seca", "Hyundai Copa HB20"), (406, 205))
         self.assertIsNone(locate_combined(tree, "Laguna Seca", "Unrecognized vehicle"))
+
+    def test_large_session_card_must_clear_the_fixed_bottom_navigation(self):
+        row = ('<hierarchy><node package="club.skale.xpeed" '
+               'content-desc="Laguna Seca Hyundai Copa HB20" bounds="{}"/></hierarchy>')
+        self.assertEqual(locate_combined(ET.fromstring(row.format("[42,842][1042,1438]")),
+                                         "Laguna Seca", "Hyundai Copa HB20"), (542, 1140))
+        self.assertIsNone(locate_combined(ET.fromstring(row.format("[42,1240][1042,1836]")),
+                                          "Laguna Seca", "Hyundai Copa HB20"))
 
     def test_every_locale_uses_production_navigation_and_trip_labels(self):
         for locale in LANGUAGES:

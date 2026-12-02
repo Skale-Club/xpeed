@@ -21,4 +21,12 @@ Reference material
 
 Optional Store screenshots
 
-Enable the separate screenshot input to continue after the verified foreground-service video. The driver keeps the real native login and opens the 34-minute Real trip and the Laguna Seca Virtual session in English, Brazilian Portuguese and Spanish through Settings. It exports six unedited 1080 × 1920 PNGs and their checksums only if every locale and record is verified. Native artifacts are separate from mobile-browser previews. Review the exported images before replacing existing Store materials.
+Enable the separate screenshot input to capture from the same authenticated APK. The driver opens the 34-minute Real trip and the Laguna Seca Virtual session in English, Brazilian Portuguese and Spanish through Settings. It exports six unedited 1080 × 1920 PNGs and their checksums only if every locale and record is verified. The receipt records whether the foreground service was verified in the same run. Native artifacts are separate from mobile-browser previews. Review the exported images before replacing existing Store materials.
+
+## Verified local fallback
+
+The hosted emulator can encounter a Firebase image challenge during normal sign-in. On December 2, 2026, an official Android API 36 Google Play AVD on Windows completed normal sign-in and captured both artifacts from the upload-signed universal APK derived from Play bundle 188. The challenge and any sign-in screens stay outside the recording.
+
+Use an already signed-in dedicated AVD. Confirm the app source and APK digest in a private receipt, select the explicit ADB serial, and pass that serial to the driver and UiAutomator. Start the fixture through the local Netsim gRPC endpoint; on Windows Bumble discovers it in the local AppData temporary directory. Call `capture.capture` with a private working directory after connecting UiAutomator. Apply the simulation label using FFmpeg in that directory, where a relative label and font path avoid Windows drive-letter escaping. Verify the H.264 file and compare the video and APK digests with the assertion receipt before sharing the labelled video. Keep the raw footage, fixture logs, AVD state and authentication inputs private.
+
+The Android WebView may expose the named recording control as a toggle without an accessibility checked state. The driver checks the rendered thumb and track in that case. The native chooser can include the fixture MAC before its name, and the Disconnect action may be below the gauges. The driver accounts for these UI differences before declaring success.

@@ -44,13 +44,32 @@ def locate_combined(tree, *parts):
         if not all(part.casefold() in text.casefold() for part in parts):
             continue
         bounds = [int(part) for part in re.findall(r"\d+", node.get("bounds", ""))]
-        if len(bounds) == 4 and bounds[2] > bounds[0] and 0 < bounds[3] - bounds[1] < 420:
+        if (len(bounds) == 4 and bounds[2] > bounds[0] and 0 < bounds[3] - bounds[1] < 720
+                and bounds[3] <= SIZE[1] * 0.85):
             return ((bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2)
     return None
 
 
 def has_labels(tree, *labels):
     return all(capture.locate(tree, (label,), package=capture.APP) for label in labels)
+
+
+def bottom_navigation(tree, label):
+    if tree is None:
+        return None
+    targets = []
+    for node in tree.iter("node"):
+        if node.get("package") != capture.APP or node.get("clickable") != "true":
+            continue
+        if label not in (node.get("text"), node.get("content-desc")):
+            continue
+        if (point := capture.locate(node, (label,), package=capture.APP)) and point[1] > SIZE[1] * 0.85:
+            targets.append(point)
+    return targets[0] if len(targets) == 1 else None
+
+
+def tap_navigation(stage, label):
+    capture.tap_at(capture.wait(stage, lambda: bottom_navigation(capture.view(), label)))
 
 
 def capture_png(folder, name):
@@ -65,7 +84,7 @@ def capture_png(folder, name):
 
 
 def open_settings(text):
-    capture.tap("mobile menu", text("nav.more"))
+    tap_navigation("mobile menu", text("nav.more"))
     capture.tap("Settings navigation", text("nav.settings"))
 
 
@@ -74,26 +93,42 @@ def change_language(current, new):
         return
     text = translations(current)
     open_settings(text)
-    capture.tap_at(capture.wait("language selector", lambda: capture.find(resource="set-lang")
-                                or capture.find(LANGUAGES[current])))
+    for _ in range(3):
+        capture.adb("shell", "input", "swipe", "25", "530", "25", "1570", "280")
+    capture.tap_at(capture.wait("language selector", lambda: capture.find(resource="set-lang", klass="android.widget.Spinner")
+                                or capture.find(LANGUAGES[current], klass="android.widget.Spinner")))
     capture.tap("new language", LANGUAGES[new])
-    capture.tap("save language", text("common.save"))
+    for _ in range(5):
+        if (save := capture.find(text("common.save"), klass="android.widget.Button", package=capture.APP)) and save[1] < SIZE[1] * 0.85:
+            capture.tap_at(save)
+            break
+        capture.scroll_down()
+    else:
+        raise capture.DemoError("The Settings language Save button is not visible.")
     target = translations(new)
+    for _ in range(3):
+        capture.adb("shell", "input", "swipe", "25", "530", "25", "1570", "280")
     capture.wait("translated Settings language field",
                  lambda: capture.find(target("settings.prefs.language")))
 
 
 def move_to_mode(text, mode):
     desired = text("modes." + mode)
-    if tab := capture.find(desired):
-        capture.tap_at(tab)
-        return
+    for _ in range(4):
+        if tab := capture.find(desired):
+            capture.tap_at(tab)
+            return
+        capture.adb("shell", "input", "swipe", "25", "530", "25", "1570", "280")
     # A user who selected only one mode has no mode tab. Settings can enable
     # the other mode locally while preserving their signed-in sample records.
     current_section = "nav.history" if mode == "real" else "modes.nav.sessions"
-    if capture.find(text(current_section)):
+    if bottom_navigation(capture.view(), text(current_section)):
         return
     open_settings(text)
+    capture.wait("Settings screen", lambda: capture.find(text("nav.settings"), klass="android.widget.TextView"))
+    if tab := capture.find(desired):
+        capture.tap_at(tab)
+        return
     label = "modes.settings.realTitle" if mode == "real" else "modes.settings.virtualTitle"
     capture.ensure_switch(text(label), True)
     for _ in range(4):
@@ -106,7 +141,7 @@ def move_to_mode(text, mode):
 
 def trip_shot(text, folder, locale):
     move_to_mode(text, "real")
-    capture.tap("Trips navigation", text("nav.history"))
+    tap_navigation("Trips navigation", text("nav.history"))
     parts = [text("trip.partOfDay." + period) for period in ("morning", "afternoon", "evening", "night")]
 
     def expected_trip():
@@ -128,11 +163,24 @@ def trip_shot(text, folder, locale):
 
 def session_shot(text, folder, locale):
     move_to_mode(text, "virtual")
-    capture.tap("Sessions navigation", text("modes.nav.sessions"))
-    capture.tap_at(capture.wait("review fixture's Laguna Seca session",
-                                lambda: locate_combined(capture.view(), TRACK, RACE_CAR)))
+    tap_navigation("Sessions navigation", text("modes.nav.sessions"))
+    for _ in range(6):
+        if session := locate_combined(capture.view(), TRACK, RACE_CAR):
+            capture.tap_at(session)
+            break
+        capture.scroll_down()
+    else:
+        raise capture.DemoError("The Laguna Seca review session is not visible above the mobile navigation.")
+    for _ in range(2):
+        capture.adb("shell", "input", "swipe", "25", "530", "25", "1570", "280")
     capture.wait("review simulator fixture and localized session details",
-                 lambda: has_labels(capture.view(), text("modes.session.title"), TRACK, RACE_CAR, GAME, BEST_LAP))
+                 lambda: has_labels(capture.view(), text("modes.session.title"), TRACK, RACE_CAR, GAME))
+    for _ in range(3):
+        if has_labels(capture.view(), BEST_LAP):
+            break
+        capture.scroll_down()
+    else:
+        raise capture.DemoError("The review session's best lap is not visible.")
     time.sleep(0.7)
     return capture_png(folder, locale + "-virtual-session")
 
