@@ -1,6 +1,6 @@
 {
-  "observedAt": "2026-12-02T08:35:00Z",
-  "status": "preparation; Play app not created or submitted",
+  "observedAt": "2026-12-02T12:49:21.066Z",
+  "status": "internal release available; production preparation and foreground-service video pending",
   "applicationSourceSha": "849b40a9c038dc8fa83d5410a25ebb64dbf039f3",
   "package": "club.skale.xpeed",
   "aab": {
@@ -22,7 +22,7 @@
       "noNativeSoLibraries": true,
       "noAdvertisingId": true
     },
-    "status": "verified-final-artifact-not-uploaded",
+    "status": "verified and uploaded; version 188 available to internal testers",
     "playInstalled": false,
     "hardwareBluetoothVerified": false,
     "bytes": 10587442,
@@ -60,10 +60,11 @@
     "syntheticDataOnly": true,
     "profilePrivate": true,
     "rankingEligible": false,
-    "nativePhoneSignIn": false,
+    "nativePhoneSignIn": true,
     "playInstalled": false,
     "physicalObdHardware": false,
-    "aiProviderConfigured": false
+    "aiProviderConfigured": false,
+    "nativePhoneSignInRun": 46880354856
   },
   "localSigningBackup": {
     "verified": true,
@@ -118,20 +119,96 @@
     "nativeScreenshotsVerified": false,
     "dataSafetyTypes": 16,
     "consolePackageAvailabilityVerified": true,
-    "consoleLegalAcceptancePending": true,
-    "pendingLegalConfirmations": [
-      "Google Play program policies and US export declarations",
-      "IARC Terms of Use for Xpeed",
-      "Google and Chrome terms for anonymous first-run in ephemeral Android CI emulator"
+    "consoleLegalAcceptancePending": false,
+    "pendingLegalConfirmations": [],
+    "playAppCreated": true,
+    "submitted": false,
+    "playAppId": "4974549945242126997",
+    "developerId": "9003252933054961379",
+    "advertisingId": false,
+    "targetAudience": [
+      "18 and over"
     ],
-    "playAppCreated": false,
-    "submitted": false
+    "iarc": {
+      "status": "Completed",
+      "submittedAt": "2026-12-02T12:15:00Z",
+      "brazil": "All ages",
+      "northAmerica": "Everyone",
+      "pegi": "3",
+      "interactiveElements": [
+        "Users Interact"
+      ]
+    },
+    "dataSafety": {
+      "status": "saved",
+      "typesCollected": 16,
+      "typesShared": 12,
+      "required": 4,
+      "nonEphemeral": 16,
+      "readbackVerified": true,
+      "savedExportSha256": "4868d60d3be778305d3e24ec2e490829a5f3a1fa79eeaf2ebc9342f52c0d2e9e",
+      "accountCreation": [
+        "OAuth",
+        "Username and other authentication"
+      ],
+      "accountDeletionUrl": "https://xpeed.skale.club/delete-account",
+      "partialDataDeletionUrl": "https://xpeed.skale.club/privacy#rights"
+    },
+    "appAccess": {
+      "status": "saved",
+      "entries": [
+        "Real: phone login and car demo",
+        "Virtual: private simulator demo"
+      ],
+      "protectedCredentialProvided": true,
+      "optionalPartnerDeviceUse": false
+    },
+    "listingStatus": "three locale descriptions, icon and feature graphic saved as draft; native screenshots pending",
+    "foregroundServiceDeclaration": {
+      "type": "connectedDevice",
+      "task": "Continuous data transfer to an external device",
+      "videoRequired": true,
+      "status": "not saved; verified demonstration video pending"
+    },
+    "internal": {
+      "trackId": "4701537047176764249",
+      "releaseId": 1,
+      "versionCode": 188,
+      "status": "Available to internal testers; not reviewed",
+      "testerList": "Xpot internal testers",
+      "testerCount": 1,
+      "joinUrl": "https://play.google.com/apps/internaltest/4701537047176764249",
+      "playInstalledVerified": false
+    },
+    "playSigningCertificates": {
+      "observedAt": "2026-12-02T12:25:08.885Z",
+      "app": "Xpeed",
+      "package": "club.skale.xpeed",
+      "project": "skaleclub",
+      "playAppId": "4974549945242126997",
+      "source": "Play Console App signing copy-all public certificate fingerprints",
+      "fingerprints": {
+        "SHA_1": [
+          "377E0AECA9DFFA8AD7E8C4767F52CE40206800A1",
+          "BA3B7B6CAB736C2F0E29CD06E799AB89A6120393",
+          "C9AF2C7AED475CA5FE310375D174396FFA24AAEC"
+        ],
+        "SHA_256": [
+          "6DE3B99306DBEE7D970355A5E8E86F0C82E4C89E264216B728024B8B9B257192",
+          "B3E00DE9CBEDC437F5FC642489ECDCE3C5F6FB8DBD9EC731641A762921F103CB",
+          "24A5F8CE0C701D1F66DA935BA6912FEAC3243C6F2D45BFEF3782F77CC4DB0660"
+        ]
+      },
+      "created": 6,
+      "readbackVerified": true,
+      "existingCertificatesPreserved": true
+    }
   },
   "nativeDemo": {
-    "runId": 46840693740,
-    "toolingSourceSha": "80c7fb030c4ee03a7d5450bd4051727da68c6745",
+    "runId": 46884019045,
+    "toolingSourceSha": "b890303875d8cfe684bb7de475c7d931cba2894d",
     "applicationInputsComparedToProduction": true,
-    "status": "failed before verification-code form; Chrome first-run terms require explicit acceptance; no native success claimed",
+    "status": "running; genuine native sign-in, service proof and screenshot outcomes remain separate",
     "adapter": "simulated ELM327 over the Android Bluetooth stack",
     "priorAttempts": [
       {
@@ -161,6 +238,18 @@
       {
         "runId": 46839360361,
         "result": "diagnostic identified Chrome in foreground before verification-code form"
+      },
+      {
+        "runId": 46878820717,
+        "result": "failed before boot: cold Ubuntu FFmpeg installation timed out"
+      },
+      {
+        "runId": 46880354856,
+        "result": "normal native phone sign-in passed; foreground demonstration stopped at automatic-recording switch selector"
+      },
+      {
+        "runId": 46882362679,
+        "result": "failed before boot: cold Ubuntu FFmpeg download exceeded the short timeout"
       }
     ],
     "emulatorBooted": true,
@@ -185,7 +274,7 @@
   "journal": "https://app.notion.com/p/42ab7a6861218114af6bc453ca89930a",
   "integrationState": {
     "productionAndMain": "849b40a9c038dc8fa83d5410a25ebb64dbf039f3",
-    "nativeToolingDev": "80c7fb030c4ee03a7d5450bd4051727da68c6745",
+    "nativeToolingDev": "b890303875d8cfe684bb7de475c7d931cba2894d",
     "applicationInputsMatchProduction": true,
     "helperChangesNotDeployed": true
   }
