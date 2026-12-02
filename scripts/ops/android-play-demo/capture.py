@@ -102,6 +102,73 @@ def set_focused_sign_in_text(value):
         raise DemoError("Native sign-in input was refused.")
 
 
+PHONE_ERRORS = {
+    "invalid_phone": "Enter a valid phone number.",
+    "sms_failed": "We couldn't send the SMS. Check the number and try again.",
+    "unavailable": "Signing in by phone is not available yet. Use Google for now.",
+    "generic": "Something went wrong. Try again.",
+}
+FIREBASE_ERRORS = (
+    "ERROR_INVALID_PHONE_NUMBER", "ERROR_TOO_MANY_REQUESTS", "ERROR_QUOTA_EXCEEDED",
+    "ERROR_OPERATION_NOT_ALLOWED", "ERROR_APP_NOT_AUTHORIZED", "ERROR_INVALID_APP_CREDENTIAL",
+    "ERROR_MISSING_CLIENT_IDENTIFIER", "ERROR_CAPTCHA_CHECK_FAILED", "ERROR_NETWORK_REQUEST_FAILED",
+    "ERROR_WEB_CONTEXT_CANCELED", "ERROR_WEB_INTERNAL_ERROR", "ERROR_WEB_NETWORK_REQUEST_FAILED",
+    "ERROR_MISSING_RECAPTCHA_TOKEN", "ERROR_INVALID_RECAPTCHA_TOKEN",
+    "MISSING_CLIENT_IDENTIFIER", "CAPTCHA_CHECK_FAILED", "INVALID_APP_CREDENTIAL",
+    "FirebaseAuthMissingActivityForRecaptchaException",
+    "auth/invalid-phone-number", "auth/too-many-requests", "auth/quota-exceeded",
+    "auth/operation-not-allowed", "auth/configuration-not-found", "auth/unauthorized-domain",
+    "auth/app-not-authorized", "auth/captcha-check-failed", "auth/network-request-failed",
+    "auth/invalid-app-credential",
+)
+
+
+def summarize_phone_timeout(tree, activities, logs):
+    label_visible = bool(locate(tree, ("Enter the code",), package=APP))
+    edit_visible = label_visible and bool(locate(tree, klass="android.widget.EditText", package=APP))
+    ui_errors = [category for category, label in PHONE_ERRORS.items() if locate(tree, (label,), package=APP)]
+    if tree is not None and any(
+        node.get("package") == APP and any(
+            re.fullmatch(r"Wait \d+s before asking for another code\.", node.get(field, ""))
+            for field in ("text", "content-desc")
+        ) for node in tree.iter("node")
+    ):
+        ui_errors.append("wait")
+    focused = [line for line in activities.splitlines()
+               if re.match(r"\s*(?:topResumedActivity|mResumedActivity)\s*[:=]", line)]
+    return {
+        "code_form_label": label_visible,
+        "code_form_edit_text": edit_visible,
+        "phone_error_labels": ui_errors,
+        "chrome_foreground": any(re.search(r"(?<![\w.])com\.android\.chrome/", line) for line in focused),
+        "firebase_recaptcha_foreground": any(
+            re.search(r"/com\.google\.firebase\.auth\.internal\.RecaptchaActivity(?=[\s}])", line)
+            for line in focused
+        ),
+        "firebase_codes": [code for code in FIREBASE_ERRORS
+                           if re.search(r"(?<![\w/-])" + re.escape(code) + r"(?![\w/-])", logs)],
+    }
+
+
+def diagnose_phone_timeout():
+    def read(*args):
+        try:
+            return adb(*args, timeout=5).decode(errors="replace")
+        except DemoError:
+            return ""
+
+    # Keep the hierarchy, Android activity dump and logcat in memory only. Emit
+    # only fixed labels, whitelisted codes and booleans on the failed pre-OTP path.
+    try:
+        tree = view()
+    except Exception:
+        tree = None
+    activities = read("shell", "dumpsys", "activity", "activities")
+    pid = read("shell", "pidof", APP).strip()
+    logs = read("logcat", "-d", "-t", "450", "--pid=" + pid) if re.fullmatch(r"\d+", pid) else ""
+    print(json.dumps({"native_phone_timeout": summarize_phone_timeout(tree, activities, logs)}), file=sys.stderr)
+
+
 def authenticate():
     global ui
     phone = os.environ.pop("XPEED_PLAY_REVIEW_PHONE", "")
@@ -121,6 +188,7 @@ def authenticate():
     # Hide the keyboard without navigating out of the sign-in form.
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     tap("Google phone sign-in consent", "I agree to send my phone number to Google for these purposes.")
+    adb("logcat", "-c")
     tap("sending a normal phone challenge", "Send code")
 
     def code_field():
@@ -129,7 +197,12 @@ def authenticate():
             return None
         return locate(tree, klass="android.widget.EditText", package=APP)
 
-    tap_at(wait("native Firebase verification code form", code_field, 60))
+    try:
+        code_point = wait("native Firebase verification code form", code_field, 60)
+    except DemoError:
+        diagnose_phone_timeout()
+        raise
+    tap_at(code_point)
     set_focused_sign_in_text(code)
     del code, phone
 

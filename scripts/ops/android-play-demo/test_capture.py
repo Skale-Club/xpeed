@@ -1,5 +1,8 @@
+import json
 import os
 import sys
+import xml.etree.ElementTree as ET
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -130,3 +133,44 @@ class AdapterStartupTests(unittest.TestCase):
             self.assertNotIn("XPEED_PLAY_REVIEW_CODE", spawn.call_args.kwargs["env"])
             self.assertNotIn("XPEED_PLAY_REVIEW_PHONE", spawn.call_args.kwargs["env"])
             self.assertEqual(spawn.call_args.kwargs["env"]["LD_LIBRARY_PATH"], os.environ["LD_LIBRARY_PATH"])
+
+class PhoneDiagnosticTests(unittest.TestCase):
+    def test_timeout_emits_only_known_categories_and_flags(self):
+        fixture = ET.fromstring("""
+            <hierarchy>
+              <node package="club.skale.xpeed" text="Enter the code" bounds="[0,0][100,100]"/>
+              <node package="club.skale.xpeed" text="Wait 42s before asking for another code." bounds="[0,100][100,200]"/>
+              <node package="club.skale.xpeed" text="123456 +12025550199 https://example.test/secret" bounds="[0,200][100,300]"/>
+            </hierarchy>
+        """)
+        activities = "topResumedActivity=ActivityRecord{42 u0 com.android.chrome/.CustomTabActivity secret}"
+        logs = "FirebaseAuth: ERROR_MISSING_CLIENT_IDENTIFIER 123456 +12025550199 https://example.test/auth?token=private"
+        responses = [activities.encode(), b"1234", logs.encode()]
+        output = StringIO()
+        with (
+            patch.object(capture, "view", return_value=fixture),
+            patch.object(capture, "adb", side_effect=responses),
+            patch.object(capture.sys, "stderr", output),
+        ):
+            capture.diagnose_phone_timeout()
+        payload = output.getvalue()
+        self.assertEqual(json.loads(payload)["native_phone_timeout"], {
+            "code_form_label": True, "code_form_edit_text": False, "phone_error_labels": ["wait"],
+            "chrome_foreground": True, "firebase_recaptcha_foreground": False,
+            "firebase_codes": ["ERROR_MISSING_CLIENT_IDENTIFIER"],
+        })
+        for value in ("123456", "+12025550199", "https://", "private", "secret", "42s"):
+            self.assertNotIn(value, payload)
+
+    def test_nonforeground_captcha_and_code_entry_shape_are_distinct(self):
+        fixture = ET.fromstring("""
+            <hierarchy>
+              <node package="club.skale.xpeed" text="Enter the code" bounds="[0,0][100,100]"/>
+              <node package="club.skale.xpeed" class="android.widget.EditText" bounds="[0,100][100,200]"/>
+            </hierarchy>
+        """)
+        captcha = "club.skale.xpeed/com.google.firebase.auth.internal.RecaptchaActivity"
+        self.assertFalse(capture.summarize_phone_timeout(fixture, "history: " + captcha, "")["firebase_recaptcha_foreground"])
+        result = capture.summarize_phone_timeout(fixture, "mResumedActivity: ActivityRecord{42 u0 " + captcha + "}", "")
+        self.assertTrue(result["firebase_recaptcha_foreground"])
+        self.assertTrue(result["code_form_edit_text"])
