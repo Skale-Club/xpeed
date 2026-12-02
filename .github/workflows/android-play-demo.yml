@@ -153,12 +153,16 @@ jobs:
       - name: Boot the emulator and verify the bundled app installs
         run: bash scripts/ops/android-play-demo/boot.sh
 
-      - name: Sign in normally, capture and verify Android service behavior
+      - name: Sign in normally to the release APK
+        id: native_sign_in
         env:
           XPEED_APPROVE_CHROME_FIRST_RUN: ${{ inputs.approve_chrome_first_run }}
           XPEED_PLAY_REVIEW_PHONE: ${{ vars.XPEED_PLAY_REVIEW_PHONE }}
           XPEED_PLAY_REVIEW_CODE: ${{ secrets.XPEED_PLAY_REVIEW_CODE }}
-        run: python scripts/ops/android-play-demo/capture.py
+        run: python scripts/ops/android-play-demo/capture.py --sign-in
+
+      - name: Capture and verify Android service behavior
+        run: python scripts/ops/android-play-demo/capture.py --capture
 
       - uses: actions/upload-artifact@v4
         with:
@@ -170,11 +174,12 @@ jobs:
           retention-days: 7
 
       - name: Capture optional Play Store screenshots from the signed APK
-        if: inputs.store_screenshots
+        id: native_store_screenshots
+        if: ${{ !cancelled() && inputs.store_screenshots && steps.native_sign_in.outcome == 'success' }}
         run: python scripts/ops/android-play-demo/store_shots.py
 
       - uses: actions/upload-artifact@v4
-        if: inputs.store_screenshots
+        if: ${{ !cancelled() && steps.native_store_screenshots.outcome == 'success' }}
         with:
           name: xpeed-play-native-store-screenshots
           path: |

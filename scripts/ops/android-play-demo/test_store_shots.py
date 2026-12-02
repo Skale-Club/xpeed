@@ -1,10 +1,42 @@
+import json
+import os
 import unittest
 import xml.etree.ElementTree as ET
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
+import store_shots
 from store_shots import LANGUAGES, locate_combined, translations
 
 
 class StoreShotTests(unittest.TestCase):
+    def test_receipt_distinguishes_native_screenshots_from_current_build_fgs_evidence(self):
+        for verified_commit in (None, "older-build", "current-build"):
+            with (
+                self.subTest(verified_commit=verified_commit),
+                TemporaryDirectory() as folder,
+                patch.dict(os.environ, {"RUNNER_TEMP": folder, "GITHUB_SHA": "current-build"}, clear=True),
+                patch.object(store_shots.capture, "connect_ui"),
+                patch.object(store_shots.capture, "adb"),
+                patch.object(store_shots.capture, "finish_onboarding"),
+                patch.object(store_shots, "change_language"),
+                patch.object(store_shots, "trip_shot", return_value={"type": "trip"}),
+                patch.object(store_shots, "session_shot", return_value={"type": "session"}),
+            ):
+                root = Path(folder)
+                if verified_commit is not None:
+                    evidence = root / "xpeed-play-demo-evidence"
+                    evidence.mkdir()
+                    (evidence / "assertions.json").write_text(json.dumps({
+                        "commit": verified_commit,
+                        "disconnect_confirmed_and_service_notification_removed": True,
+                    }), encoding="utf8")
+                store_shots.main()
+                receipt = json.loads((root / "xpeed-play-store-screenshots" / "receipt.json").read_text())
+                self.assertEqual(receipt["foreground_service_verified"], verified_commit == "current-build")
+                self.assertEqual(len(receipt["images"]), 6)
+
     def test_selects_the_narrow_matching_review_session_row(self):
         tree = ET.fromstring("""
             <hierarchy><node package="club.skale.xpeed" bounds="[0,0][1080,1920]">

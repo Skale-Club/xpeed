@@ -224,8 +224,16 @@ def continue_chrome_first_run(tree, approved):
     return True
 
 
-def authenticate():
+def connect_ui():
     global ui
+    logging.disable(logging.CRITICAL)
+    import uiautomator2
+    ui = uiautomator2.connect(SERIAL)
+    ui.debug = False
+    ui.jsonrpc.setConfigurator({"waitForIdleTimeout": 100})
+
+
+def authenticate():
     phone = os.environ.pop("XPEED_PLAY_REVIEW_PHONE", "")
     code = os.environ.pop("XPEED_PLAY_REVIEW_CODE", "")
     chrome_first_run_approved = os.environ.pop("XPEED_APPROVE_CHROME_FIRST_RUN", "") == "true"
@@ -233,11 +241,7 @@ def authenticate():
     if not re.fullmatch(r"\+1[2-9]\d{2}55501\d{2}", phone) or not re.fullmatch(r"\d{6}", code):
         raise DemoError("Missing fictional phone-review configuration.")
     # RPC payloads and exception details may contain user inputs. Keep both in memory.
-    logging.disable(logging.CRITICAL)
-    import uiautomator2
-    ui = uiautomator2.connect(SERIAL)
-    ui.debug = False
-    ui.jsonrpc.setConfigurator({"waitForIdleTimeout": 100})
+    connect_ui()
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
     tap("native sign-in phone field", klass="android.widget.EditText", seconds=35)
     set_focused_sign_in_text(phone[2:])
@@ -324,7 +328,7 @@ def ensure_switch(label, enabled):
     raise DemoError(f"Could not locate the {label} switch.")
 
 
-def open_live():
+def finish_onboarding():
     # The Real-car path in the wizard unconditionally creates a vehicle. Finish
     # Racing games first, then turn Real on in Settings, preserving the existing car.
     if find("Welcome to Xpeed"):
@@ -335,6 +339,9 @@ def open_live():
         tap("finish onboarding without adding a car", "Go to Virtual")
         wait("Virtual navigation", lambda: find("Overview"))
 
+
+def open_live():
+    finish_onboarding()
     if find("Overview") and not find("Home", "Real"):
         tap("open Virtual mobile navigation", "More")
         tap("open mode settings", "Settings")
@@ -545,13 +552,20 @@ def capture(folder):
 
 
 def main():
+    if sys.argv[1:] == ["--sign-in"]:
+        authenticate()
+        print("Native reviewer sign-in completed.", flush=True)
+        return
+    if sys.argv[1:] != ["--capture"] or any(
+        name in os.environ for name in ("XPEED_PLAY_REVIEW_CODE", "XPEED_PLAY_REVIEW_PHONE")
+    ):
+        raise DemoError("Specify --sign-in or run --capture without sign-in inputs.")
+    connect_ui()
     root = Path(os.environ["RUNNER_TEMP"])
     working = root / "xpeed-play-demo-private"
     working.mkdir()
     evidence = root / "xpeed-play-demo-evidence"
     evidence.mkdir()
-    authenticate()
-    print("Native reviewer sign-in completed. Starting the isolated demo.", flush=True)
     source, assertions = capture(working)
     label = working / "label.txt"
     label.write_text(LABEL, encoding="utf8")

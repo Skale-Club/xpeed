@@ -1,7 +1,6 @@
 """Capture verified demo records from the normal signed-in release APK UI."""
 import hashlib
 import json
-import logging
 import os
 import re
 import struct
@@ -141,22 +140,17 @@ def session_shot(text, folder, locale):
 def main():
     if any(os.environ.get(key) for key in ("XPEED_PLAY_REVIEW_CODE", "XPEED_PLAY_REVIEW_PHONE")):
         raise capture.DemoError("The screenshot step must run without sign-in inputs.")
-    logging.disable(logging.CRITICAL)
-    import uiautomator2
-    capture.ui = uiautomator2.connect(capture.SERIAL)
-    capture.ui.debug = False
-    capture.ui.jsonrpc.setConfigurator({"waitForIdleTimeout": 100})
+    capture.connect_ui()
     capture.adb("shell", "cmd", "statusbar", "collapse")
     # Remove the emulator touch indicator used to explain actions in the video.
     capture.adb("shell", "settings", "put", "system", "show_touches", "0")
     root = Path(os.environ["RUNNER_TEMP"])
     evidence = root / "xpeed-play-demo-evidence" / "assertions.json"
-    if not evidence.is_file():
-        raise capture.DemoError("Successful foreground-service verification is required first.")
-    verified = json.loads(evidence.read_text(encoding="utf8"))
-    if (verified.get("commit") != os.environ.get("GITHUB_SHA")
-            or verified.get("disconnect_confirmed_and_service_notification_removed") is not True):
-        raise capture.DemoError("Successful foreground-service verification for this build is required first.")
+    verified = json.loads(evidence.read_text(encoding="utf8")) if evidence.is_file() else {}
+    fgs_verified = (verified.get("commit") == os.environ.get("GITHUB_SHA")
+                    and verified.get("disconnect_confirmed_and_service_notification_removed") is True)
+    capture.adb("shell", "am", "start", "-W", "-n", f"{capture.APP}/.MainActivity")
+    capture.finish_onboarding()
     destination = root / "xpeed-play-store-screenshots"
     with tempfile.TemporaryDirectory(prefix="xpeed-store-", dir=root) as staging:
         folder = Path(staging) / "screenshots"
@@ -172,6 +166,7 @@ def main():
             "origin": "Xpeed release APK running on the Android API 35 emulator",
             "data": "private fictional review fixtures in the normal signed-in UI",
             "commit": os.environ.get("GITHUB_SHA"),
+            "foreground_service_verified": fgs_verified,
             "images": images,
         }
         (folder / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf8")
