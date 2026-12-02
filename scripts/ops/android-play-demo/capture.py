@@ -15,7 +15,7 @@ from adapter import DEVICE_NAME
 SERIAL = "emulator-5554"
 ADB = ["adb", "-s", SERIAL]
 APP = "club.skale.xpeed"
-SERVICE = f"{APP}/.TripService"
+SERVICE_COMPONENTS = {f"{APP}/.TripService", f"{APP}/{APP}.TripService"}
 REMOTE_VIDEO = "/sdcard/xpeed-play-demo.mp4"
 LABEL = "Android emulator · simulated Bluetooth adapter and telemetry"
 ui = None
@@ -195,9 +195,26 @@ def open_live():
     wait("Live page", lambda: find("Connect to the car"))
 
 
+def trip_service_is_foreground(services):
+    # AOSP emits "* ServiceRecord{<hex> u<id> <component> [c:<caller>]}"
+    # followed by that service's indented state. Match both component spellings.
+    heading = re.compile(r"([ \t]*)\* ServiceRecord\{[0-9a-fA-F]+ u\d+ ([^\s}]+)(?: [^}]*)?\}[ \t]*")
+    record_indent = None
+    for line in services.splitlines():
+        if match := heading.fullmatch(line):
+            record_indent = len(match[1]) if match[2] in SERVICE_COMPONENTS else None
+        elif record_indent is not None and line.strip():
+            indent = len(line) - len(line.lstrip(" \t"))
+            if indent <= record_indent:
+                record_indent = None
+            elif re.fullmatch(r"[ \t]+isForeground=true[ \t]+foregroundId=7001(?:[ \t].*)?", line):
+                return True
+    return False
+
+
 def service_running():
     services = adb("shell", "dumpsys", "activity", "services", APP).decode(errors="replace")
-    return SERVICE in services and re.search(r"\bisForeground=true foregroundId=7001\b", services) is not None
+    return trip_service_is_foreground(services)
 
 
 def notification_present():

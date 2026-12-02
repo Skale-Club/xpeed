@@ -79,3 +79,23 @@ class NavigationTests(unittest.TestCase):
         tap.assert_not_called()
         tap_at.assert_called_once_with((20, 30))
         toggle.assert_called_once_with("Record trips automatically", False)
+
+class ForegroundServiceTests(unittest.TestCase):
+    def test_android_short_and_full_component_labels(self):
+        for component in ("club.skale.xpeed/.TripService", "club.skale.xpeed/club.skale.xpeed.TripService"):
+            with self.subTest(component=component):
+                output = (f"  * ServiceRecord{{9f8a0 u0 {component} c:club.skale.xpeed}}\n"
+                          "    startForegroundCount=1\n"
+                          "    isForeground=true foregroundId=7001 types=0x00000010 foregroundNoti=Notification(...)\n")
+                self.assertTrue(capture.trip_service_is_foreground(output))
+
+    def test_rejects_foreground_flags_from_another_service_or_section(self):
+        output = ("  * ServiceRecord{9f8a0 u0 club.skale.xpeed/.TripService}\n"
+                  "    startForegroundCount=0\n"
+                  "  * ServiceRecord{631a u0 club.skale.xpeed/.AnotherService}\n"
+                  "    isForeground=true foregroundId=7001 types=0x00000010\n")
+        self.assertFalse(capture.trip_service_is_foreground(output))
+        self.assertFalse(capture.trip_service_is_foreground(output.replace(".TripService}", ".TripServiceBackup}")))
+        self.assertFalse(capture.trip_service_is_foreground(output.replace("club.skale.xpeed/.AnotherService", "other.app/.TripService")))
+        self.assertFalse(capture.trip_service_is_foreground(output.replace("  * ServiceRecord{631a u0 club.skale.xpeed/.AnotherService}", "  Connection bindings to services:")))
+        self.assertFalse(capture.trip_service_is_foreground(output.replace(".AnotherService}", ".TripService}").replace("foregroundId=7001", "foregroundId=70010")))
