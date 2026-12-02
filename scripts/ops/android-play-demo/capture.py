@@ -10,7 +10,7 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from adapter import DEVICE_NAME
+from adapter import DEVICE_ADDRESS, DEVICE_NAME
 
 SERIAL = "emulator-5554"
 ADB = ["adb", "-s", SERIAL]
@@ -18,6 +18,7 @@ APP = "club.skale.xpeed"
 SERVICE_COMPONENTS = {f"{APP}/.TripService", f"{APP}/{APP}.TripService"}
 REMOTE_VIDEO = "/sdcard/xpeed-play-demo.mp4"
 LABEL = "Android emulator · simulated Bluetooth adapter and telemetry"
+BLE_CHOOSER_LABELS = (DEVICE_NAME, f"[{DEVICE_ADDRESS}] {DEVICE_NAME}")
 ui = None
 
 
@@ -289,7 +290,30 @@ def authenticate():
 
 
 def scroll_down():
-    adb("shell", "input", "swipe", "540", "1440", "540", "670", "450")
+    adb("shell", "input", "swipe", "25", "1440", "25", "670", "350")
+
+
+def webview_toggle_is_on(node):
+    # WebView can report an ARIA switch as ToggleButton with
+    # checkable=false. Read the rendered knob position inside its exact bounds.
+    from io import BytesIO
+    from PIL import Image
+    x0, y0, x1, y1 = map(int, re.findall(r"-?\d+", node.get("bounds", "")))
+    with Image.open(BytesIO(adb("exec-out", "screencap", "-p"))) as image:
+        if y1 - y0 < 24 or x1 - x0 < 44 or not (0 <= x0 < x1 <= image.width and 0 <= y0 < y1 <= image.height):
+            return None
+        pixels = image.convert("RGB")
+        middle = (y0 + y1) // 2
+        left, right = (pixels.getpixel((x0 + (x1 - x0) * quarter // 4, middle)) for quarter in (1, 3))
+    # The switch uses the dark background token for the thumb, primary
+    # yellow for the on track, and the muted input token for the off track.
+    def thumb(pixel):
+        return max(pixel) < 30
+    if thumb(right) and left[0] > 180 and left[1] > 150 and left[2] < 135:
+        return True
+    if thumb(left) and 32 < min(right) <= max(right) < 90:
+        return False
+    return None
 
 
 def switch_state(tree, label):
@@ -299,11 +323,14 @@ def switch_state(tree, label):
         return None
     for node in tree.iter("node"):
         if (node.get("package") != APP or label not in (node.get("text"), node.get("content-desc"))
-                or node.get("clickable") != "true"
-                or node.get("checkable") != "true" or node.get("checked") not in ("true", "false")):
+                or node.get("clickable") != "true"):
             continue
         if point := locate(node, (label,), package=APP):
-            return point, node.get("checked") == "true"
+            if node.get("checkable") == "true" and node.get("checked") in ("true", "false"):
+                return point, node.get("checked") == "true"
+            if node.get("class") == "android.widget.ToggleButton":
+                if (enabled := webview_toggle_is_on(node)) is not None:
+                    return point, enabled
     return None
 
 
@@ -319,7 +346,8 @@ def ensure_switch(label, enabled):
             return
         if attempt == 0:
             # Returning Home can preserve a scroll position below the card.
-            adb("shell", "input", "swipe", "540", "530", "540", "1570", "450")
+            for _ in range(4):
+                adb("shell", "input", "swipe", "25", "530", "25", "1570", "280")
             continue
         scroll_down()
     markers = {
@@ -441,7 +469,8 @@ def adapter_startup_reason(log):
 
 def capture(folder):
     log = folder / "adapter-stderr.log"
-    adapter_env = {key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR", "XDG_RUNTIME_DIR", "LANG", "LD_LIBRARY_PATH")
+    adapter_env = {key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR", "XDG_RUNTIME_DIR", "LANG", "LD_LIBRARY_PATH",
+                                                    "LOCALAPPDATA", "SystemRoot", "TEMP", "TMP", "USERPROFILE")
                    if key in os.environ}
     with os.fdopen(os.open(log, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as stderr:
         adapter = subprocess.Popen(
@@ -472,10 +501,10 @@ def capture(folder):
                 tap_at(allowed)
             elif enable := locate(tree, ("Allow", "Turn on")):
                 tap_at(enable)
-            elif locate(tree, (DEVICE_NAME,)):
+            elif locate(tree, BLE_CHOOSER_LABELS, package=APP):
                 break
             time.sleep(0.5)
-        tap("real BLE chooser result", DEVICE_NAME, seconds=23)
+        tap_at(wait("real BLE chooser result", lambda: find(*BLE_CHOOSER_LABELS, package=APP), 23))
 
         # Give Android's notification-permission dialog a chance to settle.
         deadline = time.monotonic() + 19
@@ -498,7 +527,7 @@ def capture(folder):
             return state.get("stationary_rpm_reads", 0) >= 2 and state.get("stationary_speed_reads", 0) >= 2
 
         wait("continuous OBD polling over the BLE stack", receiving_obd, 28)
-        wait("live Disconnect control", lambda: find("Disconnect"))
+        wait("live panel after OBD polling", lambda: find("Start trip", package=APP))
         time.sleep(2)
         time_before = read_counts(folder).get("stationary_rpm_reads", 0)
         adb("shell", "input", "keyevent", "KEYCODE_HOME")
@@ -515,7 +544,13 @@ def capture(folder):
             raise DemoError("The tap action in Xpeed's ongoing notification is unavailable.")
         tap_at(shade)
 
-        tap("app Disconnect action", "Disconnect")
+        for _ in range(12):
+            if disconnect := find("Disconnect", klass="android.widget.Button", package=APP):
+                tap_at(disconnect)
+                break
+            scroll_down()
+        else:
+            raise DemoError("The Live panel's Disconnect button is not visible.")
         wait("confirmation dialog", lambda: find("Disconnect the adapter?"))
         tap("confirm disconnect", "Disconnect")
         wait("closed GATT session and removed ongoing notification",

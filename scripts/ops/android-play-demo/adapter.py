@@ -2,9 +2,11 @@
 import asyncio
 import json
 import sys
+import time
 from pathlib import Path
 
 DEVICE_NAME = "Simulated ELM327"
+DEVICE_ADDRESS = "F2:01:02:03:04:05"
 
 
 class Elm327:
@@ -92,7 +94,16 @@ async def serve(state_dir):
         }
         tmp = status.with_suffix(".tmp")
         tmp.write_text(json.dumps(state), encoding="utf8")
-        tmp.replace(status)
+        for attempt in range(5):
+            try:
+                tmp.replace(status)
+                return
+            except PermissionError:
+                if sys.platform != "win32" or attempt == 4:
+                    raise
+                # Windows can reject replacement while the reader holds the
+                # preceding snapshot open. Keep readers atomic and retry.
+                time.sleep(0.015)
 
     def on_disconnect(*_):
         nonlocal link_open
@@ -107,7 +118,7 @@ async def serve(state_dir):
         snapshot()
 
     async with await open_transport(transport_name) as transport:
-        device = Device(DEVICE_NAME, address=Address("F2:01:02:03:04:05"), host=Host(transport.source, transport.sink))
+        device = Device(DEVICE_NAME, address=Address(DEVICE_ADDRESS), host=Host(transport.source, transport.sink))
         device.on("connection", on_connection)
         # Xpeed accepts the normal ELM-style 16-bit service and uses this one
         # characteristic for writes and notifications on the connected peer.

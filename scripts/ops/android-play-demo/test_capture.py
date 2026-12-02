@@ -55,6 +55,32 @@ class SignInTests(unittest.TestCase):
         self.assertTrue(error.exception.__suppress_context__)
 
 class NavigationTests(unittest.TestCase):
+    def test_webview_toggle_uses_rendered_thumb_if_checked_state_is_unavailable(self):
+        tree = ET.fromstring("""
+            <hierarchy>
+              <node package="club.skale.xpeed" class="android.widget.ToggleButton"
+                    text="Record trips automatically" clickable="true" checkable="false"
+                    checked="false" bounds="[100,100][218,166]"/>
+            </hierarchy>
+        """)
+        for visual_state in (True, False, None):
+            with self.subTest(state=visual_state), patch.object(
+                capture, "webview_toggle_is_on", return_value=visual_state
+            ):
+                expected = None if visual_state is None else ((159, 133), visual_state)
+                self.assertEqual(capture.switch_state(tree, "Record trips automatically"), expected)
+
+    def test_exact_native_ble_picker_supports_mac_prefixed_adapter_label(self):
+        tree = ET.fromstring("""
+            <hierarchy>
+              <node package="club.skale.xpeed" text="[F2:00:00:00:00:00] Simulated ELM327"
+                    bounds="[0,0][100,100]"/>
+              <node package="club.skale.xpeed" text="[F2:01:02:03:04:05] Simulated ELM327"
+                    bounds="[100,100][200,200]"/>
+            </hierarchy>
+        """)
+        self.assertEqual(capture.locate(tree, capture.BLE_CHOOSER_LABELS, package=capture.APP), (150, 150))
+
     def test_webview_trip_switch_accepts_both_accessibility_name_fields_and_checks_after_tap(self):
         for field in ("text", "content-desc"):
             def tree(checked):
