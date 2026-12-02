@@ -49,6 +49,8 @@ jobs:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
           VITE_DATA_API: "true"
           VITE_ENABLE_VIRTUAL: "true"
+          VITE_ANDROID_DISTRIBUTION: play
+          CAP_SERVER_URL: ""
           SOURCE_COMMIT: ${{ github.sha }}
         run: |
           npm ci
@@ -80,7 +82,7 @@ jobs:
           sdkmanager "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
           printf 'no\n' | avdmanager create avd --name xpeed_play_demo \
             --package "system-images;android-35;google_apis;x86_64" --device pixel_6
-          python -m pip install 'bumble[android]==0.0.236'
+          python -m pip install 'bumble[android]==0.0.236' 'uiautomator2==3.7.1'
           command -v ffmpeg
           python -m unittest discover -s scripts/ops/android-play-demo -p 'test_*.py'
 

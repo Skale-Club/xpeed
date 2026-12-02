@@ -1,6 +1,7 @@
 """Drive Xpeed and Android using UIAutomator's accessibility hierarchy on a CI AVD."""
 from contextlib import suppress
 import json
+import logging
 import os
 import re
 import subprocess
@@ -11,11 +12,13 @@ from pathlib import Path
 
 from adapter import DEVICE_NAME
 
-ADB = ["adb", "-s", "emulator-5554"]
+SERIAL = "emulator-5554"
+ADB = ["adb", "-s", SERIAL]
 APP = "club.skale.xpeed"
 SERVICE = f"{APP}/.TripService"
 REMOTE_VIDEO = "/sdcard/xpeed-play-demo.mp4"
 LABEL = "Android emulator · simulated Bluetooth adapter and telemetry"
+ui = None
 
 
 class DemoError(Exception):
@@ -40,9 +43,8 @@ def adb(*args, **options):
 
 def view():
     try:
-        adb("shell", "uiautomator", "dump", "/sdcard/xpeed-play-ui.xml", timeout=8)
-        return ET.fromstring(adb("exec-out", "cat", "/sdcard/xpeed-play-ui.xml", timeout=5).decode())
-    except (DemoError, ET.ParseError, UnicodeError):
+        return ET.fromstring(ui.dump_hierarchy())
+    except (ET.ParseError, UnicodeError):
         return None
 
 
@@ -89,19 +91,33 @@ def tap(stage, *labels, resource="", klass="", seconds=25):
     tap_at(wait(stage, lambda: find(*labels, resource=resource, klass=klass), seconds))
 
 
-def type_text(value):
-    adb("shell", "input", "text", value)
+def set_focused_sign_in_text(value):
+    # UiObject.set_text calls UiAutomator's setText JSON-RPC directly over the
+    # ADB connection. Avoid send_keys, shell input and subprocess arguments.
+    try:
+        changed = ui(packageName=APP, className="android.widget.EditText", focused=True).set_text(value, timeout=5)
+    except Exception:
+        raise DemoError("Native sign-in input could not be set.") from None
+    if changed is False:
+        raise DemoError("Native sign-in input was refused.")
 
 
 def authenticate():
+    global ui
     phone = os.environ.pop("XPEED_PLAY_REVIEW_PHONE", "")
     code = os.environ.pop("XPEED_PLAY_REVIEW_CODE", "")
     # Reserve this runner for the approved +1 North American fictional numbers.
     if not re.fullmatch(r"\+1[2-9]\d{2}55501\d{2}", phone) or not re.fullmatch(r"\d{6}", code):
         raise DemoError("Missing fictional phone-review configuration.")
+    # RPC payloads and exception details may contain user inputs. Keep both in memory.
+    logging.disable(logging.CRITICAL)
+    import uiautomator2
+    ui = uiautomator2.connect(SERIAL)
+    ui.debug = False
+    ui.jsonrpc.setConfigurator({"waitForIdleTimeout": 100})
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
     tap("native sign-in phone field", klass="android.widget.EditText", seconds=35)
-    type_text(phone[2:])
+    set_focused_sign_in_text(phone[2:])
     # Hide the keyboard without navigating out of the sign-in form.
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     tap("Google phone sign-in consent", "I agree to send my phone number to Google for these purposes.")
@@ -114,19 +130,17 @@ def authenticate():
         return locate(tree, klass="android.widget.EditText", package=APP)
 
     tap_at(wait("native Firebase verification code form", code_field, 60))
-    type_text(code)
+    set_focused_sign_in_text(code)
+    del code, phone
 
     def signed_in():
-        tree = view()
-
-        if locate(tree, ("Set up connection", "More", "Home", "Live", "Connect to the car"), package=APP):
-            return True
-        return False
+        # Do not request the UI hierarchy while the code form can still be visible.
+        return any(ui(packageName=APP, text=label).exists
+                   for label in ("Set up connection", "More", "Home", "Live", "Connect to the car"))
 
     wait("normal native sign-in and opening Real mode", signed_in, 50)
     # Clear IME/system logs before recording. Never upload logcat or UI dumps.
     adb("logcat", "-c")
-    adb("shell", "rm", "-f", "/sdcard/xpeed-play-ui.xml")
 
 
 def open_live():
@@ -280,7 +294,7 @@ def capture(folder):
             adapter.wait(timeout=5)
         except subprocess.TimeoutExpired:
             adapter.kill()
-        adb("shell", "rm", "-f", REMOTE_VIDEO, "/sdcard/xpeed-play-ui.xml", check=False)
+        adb("shell", "rm", "-f", REMOTE_VIDEO, check=False)
 
 
 def main():
