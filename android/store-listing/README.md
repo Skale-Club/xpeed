@@ -12,7 +12,7 @@ mark and fills the square so Google Play can apply its own mask.
 Place actual Android screenshots with synthetic data in
 **screenshots/en-US/**, **screenshots/pt-BR/** and **screenshots/es-419/**.
 Show the Real and Virtual views in each locale. The directories reserve paths
-for the captures.
+for the captures. The six current [browser previews](browser-previews/README.md) are kept separately and do not attest to a native or Play installation. The manual Android demo workflow can generate verified native PNGs with its **store_screenshots** input.
 
 See [Play Console preview asset requirements](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en).
 

@@ -1,0 +1,149 @@
+{
+  "observedAt": "2026-12-02T07:50:56.902Z",
+  "status": "preparation; Play app not created or submitted",
+  "applicationSourceSha": "849b40a9c038dc8fa83d5410a25ebb64dbf039f3",
+  "package": "club.skale.xpeed",
+  "aab": {
+    "app": "Xpeed",
+    "package": "club.skale.xpeed",
+    "versionCode": 188,
+    "versionName": "0.1.188",
+    "sourceSha": "849b40a9c038dc8fa83d5410a25ebb64dbf039f3",
+    "workflowRunId": 46831282540,
+    "sha256": "C00C7C1A55114FAA237A6AE44611223AAA86B90EA9BDDA7FA3EEAA4D1D26BB04",
+    "uploadCertificateSha256": "87870436A7FE7607F5748ED77898E84E63E16201A812A6A434AF334C73AE17FF",
+    "checks": {
+      "bundletool": true,
+      "jarSignature": true,
+      "certificateMatched": true,
+      "legacyLocationMaxSdk": 30,
+      "minSdk": 24,
+      "targetSdk": 36,
+      "noNativeSoLibraries": true,
+      "noAdvertisingId": true
+    },
+    "status": "verified-final-artifact-not-uploaded",
+    "playInstalled": false,
+    "hardwareBluetoothVerified": false,
+    "bytes": 10587442,
+    "verifiedAt": "2026-12-02T07:32:34.996Z"
+  },
+  "production": {
+    "origin": "https://xpeed.skale.club",
+    "sourceSha": "849b40a9c038dc8fa83d5410a25ebb64dbf039f3",
+    "database": "ok",
+    "storage": "ok",
+    "migrations": 101,
+    "latestMigration": "20261202111500",
+    "privacyPublicSignedOut": true,
+    "accountDeletionPublicSignedOut": true,
+    "invalidIdentityRejected": [
+      "account/deletion",
+      "terms-acceptance",
+      "content-reports admin read",
+      "fn/chat"
+    ]
+  },
+  "ci": {
+    "pullRequest": "https://github.com/Skale-Club/xpeed/pull/39",
+    "mainCi": 46831216626,
+    "deploy": 46832094187,
+    "security": 46831216165,
+    "sim": 46831216078
+  },
+  "reviewAccess": {
+    "normalBrowserPhoneSignIn": true,
+    "realCarTripsAndCharts": true,
+    "privateVirtualSession": true,
+    "privateLapDownloadsAndComparison": true,
+    "comparisonGapSeconds": 0.218,
+    "syntheticDataOnly": true,
+    "profilePrivate": true,
+    "rankingEligible": false,
+    "nativePhoneSignIn": false,
+    "playInstalled": false,
+    "physicalObdHardware": false,
+    "aiProviderConfigured": false
+  },
+  "localSigningBackup": {
+    "verified": true,
+    "passwordEncryptedSeparately": true,
+    "portableRecoveryKeySeparate": true,
+    "offDeviceBackup": false
+  },
+  "store": {
+    "locales": [
+      "en-US",
+      "pt-BR",
+      "es-419"
+    ],
+    "browserPreviews": [
+      {
+        "path": "android/store-listing/browser-previews/en-US/02-trip.jpg",
+        "width": 530,
+        "height": 942,
+        "sha256": "9c3855f2cdc2b2423e8c6e0390626b9fbfd443d294ff15f0bfb70e2be8372a54"
+      },
+      {
+        "path": "android/store-listing/browser-previews/en-US/03-virtual-session.jpg",
+        "width": 530,
+        "height": 942,
+        "sha256": "fef5b2bb22c13424a6c4b15cd2544484bd11a771ee3f1a348df0b1c0629bc990"
+      },
+      {
+        "path": "android/store-listing/browser-previews/es-419/02-trip.jpg",
+        "width": 530,
+        "height": 942,
+        "sha256": "0656550f80e5a378c2f114802ae364a133a0772b03cfc08ed72418bb61ae5560"
+      },
+      {
+        "path": "android/store-listing/browser-previews/es-419/03-virtual-session.jpg",
+        "width": 530,
+        "height": 942,
+        "sha256": "de07846e00115a9928f9dee75e3804325e40c3fb0608c1d84949468c92b1d295"
+      },
+      {
+        "path": "android/store-listing/browser-previews/pt-BR/02-trip.jpg",
+        "width": 530,
+        "height": 942,
+        "sha256": "39a019fb0a31fe852062dc800a5edac6a8e9c2d43d8d8fa8881af7d3fb020d22"
+      },
+      {
+        "path": "android/store-listing/browser-previews/pt-BR/03-virtual-session.jpg",
+        "width": 530,
+        "height": 942,
+        "sha256": "97f46f9b48793d88452acd311bbe52049639d43a96d6ca5b030f45786e525a0c"
+      }
+    ],
+    "nativeScreenshotsVerified": false,
+    "dataSafetyTypes": 16,
+    "consolePackageAvailabilityVerified": true,
+    "consoleLegalAcceptancePending": true
+  },
+  "nativeDemo": {
+    "runId": 46835825023,
+    "toolingSourceSha": "83f7a3dbf14cb352dd31a179d039da0a6cd3c97e",
+    "applicationInputsComparedToProduction": true,
+    "status": "running; no native success claimed",
+    "adapter": "simulated ELM327 over the Android Bluetooth stack",
+    "priorAttempts": [
+      {
+        "runId": 46832513518,
+        "result": "failed before authentication: SDK tools absent from PATH"
+      },
+      {
+        "runId": 46833385138,
+        "result": "failed before authentication: FFmpeg missing"
+      },
+      {
+        "runId": 46834305067,
+        "result": "cancelled before authentication to combine native screenshots"
+      },
+      {
+        "runId": 46834633010,
+        "result": "emulator exited before authentication; current boot uses supported renderer and bounded diagnostics"
+      }
+    ]
+  },
+  "journal": "https://app.notion.com/p/42ab7a6861218114af6bc453ca89930a"
+}
