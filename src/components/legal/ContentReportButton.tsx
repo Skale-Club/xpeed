@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { playPolicyRequest } from '@/lib/play-policy-client';
-import { REPORT_REASONS, type ReportKind, type ReportReason } from '../../../shared/play-policy';
+import { REPORT_REASONS, isPrivateReport, type ReportKind, type ReportReason } from '../../../shared/play-policy';
 
 export function ContentReportButton({ kind, target }: { kind: ReportKind; target: string }) {
   const { t } = useTranslation();
@@ -14,7 +14,8 @@ export function ContentReportButton({ kind, target }: { kind: ReportKind; target
   const [pending, setPending] = useState(false);
   const [reported, setReported] = useState(false);
   const [error, setError] = useState<'limited' | 'failed' | null>(null);
-  const label = t(kind === 'assistant' ? 'legal.report.answer' : 'legal.report.share');
+  const label = t(kind === 'assistant' ? 'legal.report.answer' : kind === 'trip_summary' ? 'legal.report.summary' : 'legal.report.share');
+  const privateTarget = isPrivateReport(kind);
 
   async function report(event: React.FormEvent) {
     event.preventDefault();
@@ -23,7 +24,7 @@ export function ContentReportButton({ kind, target }: { kind: ReportKind; target
     setPending(true);
     try {
       await playPolicyRequest('content-reports', {
-        method: 'POST', body: { kind, target, reason }, authenticated: kind === 'assistant',
+        method: 'POST', body: { kind, target, reason }, authenticated: privateTarget,
       });
       setReported(true);
       setOpen(false);
@@ -47,7 +48,7 @@ export function ContentReportButton({ kind, target }: { kind: ReportKind; target
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle>{label}</DialogTitle>
-          <DialogDescription>{t(kind === 'assistant' ? 'legal.report.answerBody' : 'legal.report.shareBody')}</DialogDescription>
+          <DialogDescription>{t(kind === 'trip_summary' ? 'legal.report.summaryBody' : privateTarget ? 'legal.report.answerBody' : 'legal.report.shareBody')}</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={report}>
           <div className="space-y-1">
@@ -69,4 +70,3 @@ export function ContentReportButton({ kind, target }: { kind: ReportKind; target
     </Dialog>
   );
 }
-

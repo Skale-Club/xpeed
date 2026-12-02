@@ -2902,7 +2902,7 @@
       "moderation": {
         "title": "Content reports and moderation",
         "p": [
-          "If you flag an assistant reply, Xpeed stores the reason and a reference to that reply. An authorized moderator can review an excerpt of the flagged reply. If you report a shared link, the queue stores its internal record ID and reason. Moderators may disable abusive links."
+          "If you flag an assistant reply or an AI trip summary, Xpeed stores the reason and a reference to the flagged content. An authorized moderator can review an excerpt. If you report a shared link, the queue stores its internal record ID and reason. Moderators may disable abusive links."
         ]
       }
     },
@@ -3009,7 +3009,9 @@
         "privacy": "Private information or impersonation",
         "spam": "Spam or fraud",
         "other": "Other"
-      }
+      },
+      "summary": "Report summary",
+      "summaryBody": "An authorized Xpeed moderator can review an excerpt of this summary."
     },
     "queue": {
       "title": "Content moderation",
@@ -3023,7 +3025,8 @@
       "disable": "Disable shared link",
       "confirm": "Disable this shared link?",
       "confirmBody": "People with this link will lose access. The original content stays in its owner’s account.",
-      "lap": "Lap or session ID"
+      "lap": "Lap or session ID",
+      "trip_summary": "AI trip summary"
     }
   },
   "garageDash": {

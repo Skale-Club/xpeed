@@ -57,6 +57,21 @@ describe('content reports', () => {
     expect(db.query.mock.calls.some(([sql]) => sql.includes('INSERT'))).toBe(false);
   });
 
+  it('rejects a missing, stale or different-account AI trip summary', async () => {
+    const payload = { kind: 'trip_summary', target, reason: 'privacy' };
+    expect((await reports(request('POST', payload))).status).toBe(401);
+    db.query.mockImplementation(async (query: string) => ({
+      rows: query.includes('sim_rate_hit') ? [{ wait: 0 }] : query.includes('current_app_user_id') ? [{ id: user }] : [],
+    }));
+    expect((await reports(request('POST', payload, true))).status).toBe(404);
+    const lookup = db.query.mock.calls.find(([sql]) => sql.includes('public.sessions'));
+    expect(lookup?.[0]).toContain('user_id = $2::uuid');
+    expect(lookup?.[0]).toContain("NULLIF(btrim(gemini_analysis->>'summary'), '') IS NOT NULL");
+    expect(lookup?.[0]).toContain("summary->'analysis_outdated' IS DISTINCT FROM 'true'::jsonb");
+    expect(lookup?.[1]).toEqual([target, user]);
+    expect(db.query.mock.calls.some(([sql]) => sql.includes('INSERT'))).toBe(false);
+  });
+
   it('resolves a valid live racing share hash and stores only its internal ID', async () => {
     const token = 'a'.repeat(43);
     const response = await reports(request('POST', { kind: 'racing_share', target: token, reason: 'spam' }));

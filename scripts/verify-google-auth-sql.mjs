@@ -81,6 +81,47 @@ try {
         await db.query("UPDATE public.sim_profiles SET display_name = 'Private driver' WHERE user_id = $1", [B]);
         await asUser(A);
       });
+      await check('an existing public driver records privately until renewed terms approval', async () => {
+        await asUser(B);
+        await db.query("SELECT public.accept_play_terms('2026-12-02')");
+        await db.exec('RESET ROLE');
+        await db.query("UPDATE public.sim_profiles SET visibility = 'public' WHERE user_id = $1", [B]);
+        const addLap = async (identity, time, sessionId) => (await db.query(`INSERT INTO public.sim_laps
+          (user_id, identity, game, track_name, car_name, lap_number, time_ms, valid, plausible, started_at,
+           sample_count, size_bytes, storage_path, session_id, social_publication_allowed)
+          VALUES ($1, $2, 'ac', 'Fixture Circuit', 'Fixture Car', 1, $3, true, true, now(), 10, 100, $2, $4, true)
+          RETURNING id, track_id, car_id, session_id, social_publication_allowed`, [B, identity, time, sessionId])).rows[0];
+        const existing = await addLap('existing', 90000, null);
+        await db.query("INSERT INTO public.sim_shares(token_hash, session_id, created_by) VALUES ('fixture', $1, $2)", [existing.session_id, B]);
+        // Simulate an existing publication when the account has yet to acknowledge the new terms.
+        await db.query('DELETE FROM public.play_terms_acceptances WHERE user_id = $1', [B]);
+        const next = await addLap('next', 80000, existing.session_id);
+        assert.equal(next.social_publication_allowed, false, 'explicit input cannot bypass the trigger');
+        const board = () => db.query("SELECT lap_id FROM public.sim_board_laps($1, $2, $3, 'public') ORDER BY time_ms",
+          [A, existing.track_id, existing.car_id]);
+        const coverage = () => db.query("SELECT public.sim_share_file_path('fixture', $1) AS path", [next.id]);
+        const shared = () => db.query("SELECT public.sim_share_view('fixture') AS view");
+        const catalog = () => db.query("SELECT public.sim_leaderboard_catalog($1, 'track', 'ac', $2) AS items", [A, existing.track_id]);
+        const handle = (await db.query('SELECT handle FROM public.sim_profiles WHERE user_id = $1', [B])).rows[0].handle;
+        const driver = () => db.query('SELECT public.sim_profile_page($1, $2) AS profile', [A, handle]);
+        assert.deepEqual((await board()).rows.map(row => row.lap_id), [existing.id]);
+        assert.equal((await catalog()).rows[0].items[0].lapCount, 1);
+        assert.equal((await driver()).rows[0].profile.bestLaps[0].lapId, existing.id);
+        assert.equal((await coverage()).rows[0].path, null);
+        assert.equal((await shared()).rows[0].view.session.lapCount, 1);
+
+        await asUser(B);
+        assert.equal((await db.query('SELECT id FROM public.sim_laps WHERE id = $1', [next.id])).rows[0].id, next.id);
+        await assert.rejects(db.query('UPDATE public.sim_laps SET social_publication_allowed = true WHERE id = $1', [next.id]), { code: '42501' });
+        await db.query("SELECT public.accept_play_terms('2026-12-02')");
+        await db.exec('RESET ROLE');
+        assert.deepEqual((await board()).rows.map(row => row.lap_id), [next.id, existing.id]);
+        assert.equal((await catalog()).rows[0].items[0].lapCount, 2);
+        assert.equal((await driver()).rows[0].profile.bestLaps[0].lapId, next.id);
+        assert.equal((await coverage()).rows[0].path, 'next');
+        assert.equal((await shared()).rows[0].view.session.lapCount, 2);
+        await asUser(A);
+      });
       await db.query("INSERT INTO storage.objects(bucket_id,name) VALUES('session-csv',$1)",[`${A}/original.csv`]);
       await asUser(B);
       await check('B cannot list A trips, readings, flags, issues, chat, maintenance, photos or storage',async () => {

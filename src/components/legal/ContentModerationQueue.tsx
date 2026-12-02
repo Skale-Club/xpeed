@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { playPolicyRequest } from '@/lib/play-policy-client';
-import type { ReportKind, ReportReason } from '../../../shared/play-policy';
+import { isPrivateReport, type ReportKind, type ReportReason } from '../../../shared/play-policy';
 
 interface Report {
   id: string;
@@ -68,7 +68,7 @@ export function ContentModerationQueue() {
                 {report.kind === 'racing_share' && <p className="break-all">{t('legal.queue.lap')} {report.lapId ?? report.sessionId ?? report.target}</p>}
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" disabled={pending} onClick={() => void decide(report, 'dismiss')}>{t('legal.queue.dismiss')}</Button>
-                  {report.kind !== 'assistant' && <Button size="sm" variant="destructive" disabled={pending}
+                  {!isPrivateReport(report.kind) && <Button size="sm" variant="destructive" disabled={pending}
                     onClick={() => setSelected(report)}>{t('legal.queue.disable')}</Button>}
                 </div>
               </li>
@@ -87,4 +87,3 @@ export function ContentModerationQueue() {
     </Card>
   );
 }
-
