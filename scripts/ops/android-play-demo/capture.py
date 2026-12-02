@@ -282,15 +282,45 @@ def scroll_down():
     adb("shell", "input", "swipe", "540", "1440", "540", "670", "450")
 
 
+def switch_state(tree, label):
+    # A Capacitor WebView exposes the accessible name as either text or
+    # content-desc. Read the checked state from that same actionable node.
+    if tree is None:
+        return None
+    for node in tree.iter("node"):
+        if (node.get("package") != APP or label not in (node.get("text"), node.get("content-desc"))
+                or node.get("clickable") != "true"
+                or node.get("checkable") != "true" or node.get("checked") not in ("true", "false")):
+            continue
+        if point := locate(node, (label,), package=APP):
+            return point, node.get("checked") == "true"
+    return None
+
+
 def ensure_switch(label, enabled):
-    control = ui(packageName=APP, description=label, checkable=True)
-    for _ in range(7):
-        if control.exists:
-            if control.info.get("checked") is not enabled:
-                control.click()
-            wait(label + " switch state", lambda: control.info.get("checked") is enabled)
+    tree = None
+    for attempt in range(8):
+        tree = view()
+        if state := switch_state(tree, label):
+            point, checked = state
+            if checked is not enabled:
+                tap_at(point)
+                wait(label + " switch state", lambda: (current := switch_state(view(), label)) and current[1] is enabled)
             return
+        if attempt == 0:
+            # Returning Home can preserve a scroll position below the card.
+            adb("shell", "input", "swipe", "540", "530", "540", "1570", "450")
+            continue
         scroll_down()
+    markers = {
+        "trip_card": "Trip recording", "auto_recording_caption": "Auto Recording",
+        "connection_action": "Set up connection", "settings_heading": "Settings",
+    }
+    diagnostic = {
+        name: bool(locate(tree, (text,), package=APP)) for name, text in markers.items()
+    }
+    diagnostic["switch_name_visible"] = bool(locate(tree, (label,), package=APP))
+    print(json.dumps({"demo_switch_timeout": diagnostic}), flush=True)
     raise DemoError(f"Could not locate the {label} switch.")
 
 

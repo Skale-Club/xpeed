@@ -55,6 +55,40 @@ class SignInTests(unittest.TestCase):
         self.assertTrue(error.exception.__suppress_context__)
 
 class NavigationTests(unittest.TestCase):
+    def test_webview_trip_switch_accepts_both_accessibility_name_fields_and_checks_after_tap(self):
+        for field in ("text", "content-desc"):
+            def tree(checked):
+                return ET.fromstring(f"""
+                    <hierarchy>
+                      <node package="club.skale.xpeed" class="android.widget.TextView"
+                            text="Auto Recording" bounds="[0,0][100,100]"/>
+                      <node package="club.skale.xpeed" class="android.widget.Switch"
+                            {field}="Record trips automatically" clickable="true" checkable="true"
+                            checked="{checked}" bounds="[100,0][200,100]"/>
+                    </hierarchy>
+                """)
+
+            with (
+                self.subTest(field=field),
+                patch.object(capture, "view", side_effect=[tree("true"), tree("false"), tree("false")]),
+                patch.object(capture, "tap_at") as tap,
+                patch.object(capture, "scroll_down") as scroll,
+            ):
+                capture.ensure_switch("Record trips automatically", False)
+                capture.ensure_switch("Record trips automatically", False)
+                tap.assert_called_once_with((150, 50))
+                scroll.assert_not_called()
+
+    def test_visible_caption_and_other_app_switch_are_not_recording_controls(self):
+        tree = ET.fromstring("""
+            <hierarchy>
+              <node package="club.skale.xpeed" text="Auto Recording" bounds="[0,0][100,100]"/>
+              <node package="com.example" checkable="true" clickable="true" checked="true"
+                    text="Record trips automatically" bounds="[100,0][200,100]"/>
+            </hierarchy>
+        """)
+        self.assertIsNone(capture.switch_state(tree, "Record trips automatically"))
+
     def test_existing_car_onboarding_uses_settings_instead_of_car_questions(self):
         visible = iter([(1, 1), (1, 1), None, (1, 1), (1, 1)])
         with (
