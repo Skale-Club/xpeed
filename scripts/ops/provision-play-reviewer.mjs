@@ -5,7 +5,7 @@ import { makeReviewerFixture, REVIEWER } from './play-reviewer-fixture.mjs';
 const quoted = (name) => '"' + name.replaceAll('"', '""') + '"';
 const tableName = (table) => 'public.' + quoted(table);
 
-async function requireReviewer(client, apply) {
+export async function requireReviewer(client, apply = false) {
   const lock = apply ? ' FOR UPDATE' : '';
   const account = await client.query(
     'SELECT id FROM public.app_accounts WHERE id = $1 AND email IS NULL' +
