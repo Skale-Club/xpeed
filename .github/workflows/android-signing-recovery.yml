@@ -1,0 +1,46 @@
+name: Android signing recovery
+
+on:
+  workflow_dispatch:
+    inputs:
+      recipient_jwk:
+        description: Owner's RSA public JWK (kty, n, e only)
+        required: true
+        type: string
+      recipient_sha256:
+        description: SHA-256 of the recipient's SPKI DER (64 lowercase hex characters)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  encrypt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+
+      - name: Verify the certificate and encrypt signing material
+        env:
+          RECOVERY_PUBLIC_JWK: ${{ inputs.recipient_jwk }}
+          RECOVERY_PUBLIC_SHA256: ${{ inputs.recipient_sha256 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: node scripts/ops/android-signing-recovery.mjs
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: xpeed-android-signing-recovery-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/xpeed-android-signing-recovery.json
+          if-no-files-found: error
+          retention-days: 7
