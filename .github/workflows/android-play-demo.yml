@@ -79,6 +79,18 @@ jobs:
       - name: Install official Android SDK image and the isolated BLE fixture
         run: |
           sudo chmod a+rw /dev/kvm
+          # The hosted runner installs these SDK tools without placing them on PATH.
+          for sdk_bin in "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME"/cmdline-tools/*/bin; do
+            if [[ -x "$sdk_bin/sdkmanager" && -x "$sdk_bin/avdmanager" ]]; then
+              export PATH="$sdk_bin:$ANDROID_HOME/platform-tools:$PATH"
+              break
+            fi
+          done
+          if ! command -v sdkmanager >/dev/null || ! command -v avdmanager >/dev/null; then
+            echo "Android SDK Command-Line Tools are missing from ANDROID_HOME." >&2
+            exit 1
+          fi
+          printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           sdkmanager "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
           printf 'no\n' | avdmanager create avd --name xpeed_play_demo \
             --package "system-images;android-35;google_apis;x86_64" --device pixel_6
