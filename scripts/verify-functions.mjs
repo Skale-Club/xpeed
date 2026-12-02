@@ -169,6 +169,32 @@ try {
     assert.equal((await call('xpeed-oauth', { rest: '/token', body: { grant_type: 'authorization_code', code: 'nope', client_id: 'x' } })).status, 400);
   });
 
+  await check('MCP: an OAuth access token can only use tools while its account exists', async () => {
+    const accountId = '44444444-4444-4444-8444-444444444444';
+    const oauthToken = (sub) => new SignJWT({ token_use: 'access' })
+      .setProtectedHeader({ alg: 'HS256' }).setIssuer('https://xpeed.test').setSubject(sub).setExpirationTime('10m')
+      .sign(new TextEncoder().encode(process.env.XPEED_OAUTH_JWT_SECRET));
+    const listTools = (bearer) => call('xpeed-mcp', {
+      bearer, body: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
+    });
+
+    await db.query('INSERT INTO public.app_accounts (id) VALUES ($1)', [accountId]);
+    const accessToken = await oauthToken(accountId);
+    const active = await listTools(accessToken);
+    assert.equal(active.status, 200, active.text);
+    assert.ok(active.json.result.tools.length > 0);
+
+    await db.query('DELETE FROM public.app_accounts WHERE id = $1', [accountId]);
+    const deleted = await listTools(accessToken);
+    assert.equal(deleted.status, 401, deleted.text);
+    assert.ok(deleted.headers.get('www-authenticate'));
+    assert.equal(deleted.json.result, undefined);
+
+    const lookupError = await listTools(await oauthToken('invalid-uuid'));
+    assert.equal(lookupError.status, 500, lookupError.text);
+    assert.equal(lookupError.json.result, undefined);
+  });
+
   await check('the api proxies reach the functions inside the same process (no Supabase)', async () => {
     const proxied = await registerProxy(new Request('http://x/api/oauth/register', {
       method: 'POST', headers: { 'content-type': 'application/json' },
