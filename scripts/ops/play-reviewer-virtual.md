@@ -40,3 +40,12 @@ private and the synthetic laps ineligible for ranking and publication.
 
 Run **node --test --test-concurrency=1 scripts/ops/play-reviewer-virtual.test.mjs**
 with the existing isolated PGlite test dependencies.
+
+For an existing automatically generated reviewer profile, pass **initialProfile**
+as the full JSON returned by PostgreSQL for the current row. Query with
+**to_jsonb(profile)** so the timestamp retains PostgreSQL's full precision.
+The manifest returns **profilePlan.expected** and **profilePlan.changes**
+instead of a profile insert. Match the full initial row in the operator
+transaction before updating only visibility and handle confirmation.
+The replay preserves the manifest hash after the database refreshes
+**updated_at**.

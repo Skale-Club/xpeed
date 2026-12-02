@@ -94,7 +94,7 @@ export async function makePlayReviewerVirtualFixture(selection) {
   const ended_at = new Date(clock).toISOString();
   const tables = {
     sim_profiles: [{ user_id: accountId, handle: HANDLE, display_name: 'Xpeed Synthetic Review Demo',
-      visibility: 'private', handle_chosen: false, hidden: false, created_at: started_at, updated_at: started_at }],
+      visibility: 'private', handle_chosen: true, hidden: false, created_at: started_at, updated_at: started_at }],
     // The existing insert trigger computes lap_count, best_lap_ms and a private personal best.
     sim_sessions: [{ id: sessionId, user_id: accountId, ...catalogLinks, kind: 'practice',
       started_at, ended_at, lap_count: 0, best_lap_ms: null, origin: 'inferred',
@@ -115,7 +115,7 @@ async function hasRow(client, sql, values) {
 
 /** Inspects only. Apply and storage writes are deliberately absent from this tool. */
 export async function inspectPlayReviewerVirtual(client, { catalog, accountId = REVIEWER.accountId,
-  runtime = RUNTIME, mode = 'inspect', database } = {}) {
+  runtime = RUNTIME, mode = 'inspect', database, initialProfile } = {}) {
   if (mode !== 'inspect') throw new Error('This module only supports read-only inspection');
   if (accountId !== REVIEWER.accountId || runtime !== RUNTIME) throw new Error('Unexpected reviewer or runtime');
   if (typeof database !== 'string' || !database) throw new Error('Specify the expected database name');
@@ -139,17 +139,43 @@ export async function inspectPlayReviewerVirtual(client, { catalog, accountId = 
       throw new Error('Reviewer has already enabled publication; stop before preparing private fixture');
     }
 
-    const { rows: existing } = await client.query(
-      'SELECT to_jsonb(profile) AS profile FROM public.sim_profiles profile WHERE user_id = $1 OR handle = $2',
-      [accountId, HANDLE],
-    );
+    let profilePlan = null;
     const profile = fixture.tables.sim_profiles[0];
-    for (const { profile: previous } of existing) {
-      if (!Object.entries(profile).every(([key, value]) =>
-        ['created_at', 'updated_at'].includes(key)
-          ? Date.parse(previous[key]) === Date.parse(value) : previous[key] === value)) {
+    let profilePresent;
+    if (initialProfile !== undefined) {
+      const fields = Object.keys(profile);
+      if (!initialProfile || Object.keys(initialProfile).length !== fields.length ||
+          fields.some((field) => !Object.hasOwn(initialProfile, field)) ||
+          initialProfile.user_id !== accountId || !/^driver_[a-z0-9]{6}$/.test(initialProfile.handle) ||
+          initialProfile.display_name !== 'Driver ' + initialProfile.handle.slice(7, 11).toUpperCase() ||
+          initialProfile.visibility !== 'public' || initialProfile.hidden !== false || initialProfile.handle_chosen !== false ||
+          typeof initialProfile.created_at !== 'string' || initialProfile.created_at !== initialProfile.updated_at) {
+        throw new Error('Initial profile pin must be the pristine generated reviewer profile');
+      }
+      const expected = Object.fromEntries(fields.map((field) => [field, initialProfile[field]]));
+      const changes = { visibility: 'private', handle_chosen: true };
+      const { rows } = await client.query(
+        'SELECT profile IS NOT DISTINCT FROM jsonb_populate_record(NULL::public.sim_profiles, $2::jsonb) AS initial,' +
+        ' profile IS NOT DISTINCT FROM jsonb_populate_record(profile, $3::jsonb) AS adopted' +
+        ' FROM public.sim_profiles profile WHERE user_id = $1',
+        [accountId, JSON.stringify(expected), JSON.stringify({ ...expected, ...changes, updated_at: undefined })],
+      );
+      if (rows.length !== 1 || (!rows[0].initial && !rows[0].adopted)) {
+        throw new Error('Generated reviewer profile differs from the pinned snapshot');
+      }
+      profilePresent = rows[0].adopted;
+      profilePlan = { expected, changes };
+      fixture.tables.sim_profiles = [];
+    } else {
+      const { rows } = await client.query(
+        'SELECT profile IS NOT DISTINCT FROM jsonb_populate_record(profile, $3::jsonb) AS exact' +
+        ' FROM public.sim_profiles profile WHERE user_id = $1 OR handle = $2',
+        [accountId, HANDLE, JSON.stringify(profile)],
+      );
+      if (rows.length > 1 || rows.some(({ exact }) => !exact)) {
         throw new Error('Reviewer profile or reserved handle conflicts with the fixture');
       }
+      profilePresent = rows.length === 1;
     }
 
     const { sessionId, lapIds } = fixture.result;
@@ -166,7 +192,7 @@ export async function inspectPlayReviewerVirtual(client, { catalog, accountId = 
 
     const presentSession = await hasRow(client, 'SELECT 1 FROM public.sim_sessions WHERE id = $1', [fixture.result.sessionId]);
     const presentLaps = (await client.query('SELECT id FROM public.sim_laps WHERE id = ANY($1::uuid[])', [fixture.result.lapIds])).rows.length;
-    const count = existing.length + Number(presentSession) + presentLaps;
+    const count = Number(profilePresent) + Number(presentSession) + presentLaps;
     if (count && count !== 4) throw new Error('Partial Virtual fixture requires operator review');
     if (count) {
       const stableSession = { ...fixture.tables.sim_sessions[0], lap_count: 2, best_lap_ms: fixture.result.bestLapMs };
@@ -182,7 +208,7 @@ export async function inspectPlayReviewerVirtual(client, { catalog, accountId = 
     }
     const manifest = {
       version: 1, runtime, accountId, database: db.name, revision: db.revision,
-      catalog: fixture.catalog, tables: fixture.tables, result: fixture.result,
+      catalog: fixture.catalog, tables: fixture.tables, result: fixture.result, profilePlan,
       objects: fixture.objects.map(({ content, ...metadata }) => metadata),
     };
     await client.query('COMMIT');
