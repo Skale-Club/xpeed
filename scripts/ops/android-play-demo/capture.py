@@ -264,7 +264,7 @@ def adapter_startup_reason(log):
 
 def capture(folder):
     log = folder / "adapter-stderr.log"
-    adapter_env = {key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR", "XDG_RUNTIME_DIR", "LANG")
+    adapter_env = {key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR", "XDG_RUNTIME_DIR", "LANG", "LD_LIBRARY_PATH")
                    if key in os.environ}
     with os.fdopen(os.open(log, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as stderr:
         adapter = subprocess.Popen(

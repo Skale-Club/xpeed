@@ -116,7 +116,10 @@ class AdapterStartupTests(unittest.TestCase):
         runner.poll.return_value = 3
         with (
             TemporaryDirectory() as temp,
-            patch.dict(os.environ, {"XPEED_PLAY_REVIEW_CODE": "123456", "XPEED_PLAY_REVIEW_PHONE": "+12025550199"}),
+            patch.dict(os.environ, {
+                "XPEED_PLAY_REVIEW_CODE": "123456", "XPEED_PLAY_REVIEW_PHONE": "+12025550199",
+                "LD_LIBRARY_PATH": "/opt/hostedtoolcache/Python/3.12/x64/lib",
+            }),
             patch.object(capture.subprocess, "Popen", return_value=runner) as spawn,
             patch.object(capture, "adb"),
         ):
@@ -126,3 +129,4 @@ class AdapterStartupTests(unittest.TestCase):
             self.assertEqual(list(folder.iterdir()), [folder / "adapter-stderr.log"])
             self.assertNotIn("XPEED_PLAY_REVIEW_CODE", spawn.call_args.kwargs["env"])
             self.assertNotIn("XPEED_PLAY_REVIEW_PHONE", spawn.call_args.kwargs["env"])
+            self.assertEqual(spawn.call_args.kwargs["env"]["LD_LIBRARY_PATH"], os.environ["LD_LIBRARY_PATH"])
