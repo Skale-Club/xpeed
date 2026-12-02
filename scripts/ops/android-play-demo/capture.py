@@ -198,10 +198,37 @@ def diagnose_phone_timeout():
     print(json.dumps({"native_phone_timeout": summarize_phone_timeout(tree, activities, logs)}), file=sys.stderr)
 
 
+CHROME_FIRST_RUN_ACTIVITY = re.compile(
+    r"\s*(?:topResumedActivity|mResumedActivity)\s*[:=].*?"
+    r"(?<![\w.])com\.android\.chrome/org\.chromium\.chrome\.browser\.firstrun\."
+    r"(?:Lightweight)?FirstRunActivity(?=[\s}])"
+)
+
+
+def continue_chrome_first_run(tree, approved):
+    if not approved:
+        return False
+    chrome = "com.android.chrome"
+    if not locate(tree, ("Welcome to Chrome",), package=chrome):
+        return False
+    button = locate(tree, ("Use without an account",), package=chrome)
+    if not button:
+        return False
+
+    # A web page can copy both labels. Also require Chrome's actual first-run
+    # Android activity, in the foreground, before touching the matching control.
+    activities = adb("shell", "dumpsys", "activity", "activities", timeout=5).decode(errors="replace")
+    if not any(CHROME_FIRST_RUN_ACTIVITY.match(line) for line in activities.splitlines()):
+        return False
+    tap_at(button)
+    return True
+
+
 def authenticate():
     global ui
     phone = os.environ.pop("XPEED_PLAY_REVIEW_PHONE", "")
     code = os.environ.pop("XPEED_PLAY_REVIEW_CODE", "")
+    chrome_first_run_approved = os.environ.pop("XPEED_APPROVE_CHROME_FIRST_RUN", "") == "true"
     # Reserve this runner for the approved +1 North American fictional numbers.
     if not re.fullmatch(r"\+1[2-9]\d{2}55501\d{2}", phone) or not re.fullmatch(r"\d{6}", code):
         raise DemoError("Missing fictional phone-review configuration.")
@@ -220,11 +247,16 @@ def authenticate():
     adb("logcat", "-c")
     tap("sending a normal phone challenge", "Send code")
 
+    chrome_first_run_completed = False
+
     def code_field():
+        nonlocal chrome_first_run_completed
         tree = view()
-        if not locate(tree, ("Enter the code",), package=APP):
-            return None
-        return locate(tree, klass="android.widget.EditText", package=APP)
+        if locate(tree, ("Enter the code",), package=APP):
+            return locate(tree, klass="android.widget.EditText", package=APP)
+        if chrome_first_run_approved and not chrome_first_run_completed:
+            chrome_first_run_completed = continue_chrome_first_run(tree, chrome_first_run_approved)
+        return None
 
     try:
         code_point = wait("native Firebase verification code form", code_field, 60)

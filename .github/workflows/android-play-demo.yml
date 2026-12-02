@@ -8,6 +8,10 @@ on:
         type: boolean
         required: true
         default: false
+      approve_chrome_first_run:
+        description: Authorize Chrome Terms via Use without an account on this isolated emulator
+        type: boolean
+        default: false
       store_screenshots:
         description: Capture six localized Play Store screenshots after the foreground service demo passes
         type: boolean
@@ -119,6 +123,7 @@ jobs:
 
       - name: Sign in normally, capture and verify Android service behavior
         env:
+          XPEED_APPROVE_CHROME_FIRST_RUN: ${{ inputs.approve_chrome_first_run }}
           XPEED_PLAY_REVIEW_PHONE: ${{ vars.XPEED_PLAY_REVIEW_PHONE }}
           XPEED_PLAY_REVIEW_CODE: ${{ secrets.XPEED_PLAY_REVIEW_CODE }}
         run: python scripts/ops/android-play-demo/capture.py

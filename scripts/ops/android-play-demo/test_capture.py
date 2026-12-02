@@ -178,3 +178,74 @@ class PhoneDiagnosticTests(unittest.TestCase):
         result = capture.summarize_phone_timeout(fixture, "mResumedActivity: ActivityRecord{42 u0 " + captcha + "}", "")
         self.assertTrue(result["firebase_recaptcha_foreground"])
         self.assertTrue(result["code_form_edit_text"])
+
+class ChromeFirstRunTests(unittest.TestCase):
+    FIRST_RUN = (
+        "topResumedActivity=ActivityRecord{42 u0 "
+        "com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity}"
+    )
+
+    @staticmethod
+    def tree(button="Use without an account", package="com.android.chrome"):
+        return ET.fromstring(
+            f'<hierarchy><node package="{package}" text="Welcome to Chrome" bounds="[0,0][100,100]"/>'
+            f'<node package="{package}" text="{button}" bounds="[0,100][100,200]"/></hierarchy>'
+        )
+
+    def test_dispatch_approval_and_native_first_run_activity_are_required(self):
+        with (
+            patch.object(capture, "adb", return_value=self.FIRST_RUN.encode()) as adb,
+            patch.object(capture, "tap_at") as tap,
+        ):
+            self.assertFalse(capture.continue_chrome_first_run(self.tree(), False))
+            self.assertFalse(capture.continue_chrome_first_run(self.tree("Continue"), True))
+            self.assertFalse(capture.continue_chrome_first_run(self.tree(package="other.browser"), True))
+            adb.assert_not_called()
+            tap.assert_not_called()
+
+            adb.return_value = self.FIRST_RUN.replace("firstrun.FirstRunActivity", "customtabs.CustomTabActivity").encode()
+            self.assertFalse(capture.continue_chrome_first_run(self.tree(), True))
+            adb.return_value = self.FIRST_RUN.replace("topResumedActivity=", "history=").encode()
+            self.assertFalse(capture.continue_chrome_first_run(self.tree(), True))
+            tap.assert_not_called()
+
+            adb.return_value = self.FIRST_RUN.encode()
+            self.assertTrue(capture.continue_chrome_first_run(self.tree(), True))
+            tap.assert_called_once_with((50, 150))
+
+    def test_code_form_wait_can_continue_chrome_only_once(self):
+        chrome = self.tree()
+        code = ET.fromstring(
+            '<hierarchy><node package="club.skale.xpeed" text="Enter the code" bounds="[0,0][100,100]"/>'
+            '<node package="club.skale.xpeed" class="android.widget.EditText" bounds="[0,100][100,200]"/></hierarchy>'
+        )
+        fake_device = Mock()
+        fake_device.return_value.set_text.return_value = True
+        fake_library = Mock()
+        fake_library.connect.return_value = fake_device
+
+        def poll(stage, condition, seconds):
+            if stage == "native Firebase verification code form":
+                self.assertIsNone(condition())
+                self.assertIsNone(condition())
+            return condition()
+
+        with (
+            patch.dict(os.environ, {
+                "XPEED_PLAY_REVIEW_PHONE": "+12025550199", "XPEED_PLAY_REVIEW_CODE": "123456",
+                "XPEED_APPROVE_CHROME_FIRST_RUN": "true",
+            }),
+            patch.dict(sys.modules, {"uiautomator2": fake_library}),
+            patch.object(capture, "ui", None),
+            patch.object(capture, "adb", return_value=self.FIRST_RUN.encode()),
+            patch.object(capture, "tap"),
+            patch.object(capture, "tap_at") as tap_at,
+            patch.object(capture, "wait", side_effect=poll),
+            patch.object(capture, "view", side_effect=[chrome, chrome, code]),
+            patch.object(capture.logging, "disable"),
+            patch.object(capture, "continue_chrome_first_run", wraps=capture.continue_chrome_first_run) as first_run,
+        ):
+            capture.authenticate()
+
+        first_run.assert_called_once_with(chrome, True)
+        self.assertEqual(tap_at.call_count, 2)  # one Chrome button, then Xpeed's code field
