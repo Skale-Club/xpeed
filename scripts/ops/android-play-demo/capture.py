@@ -241,14 +241,44 @@ def stop_capture(recorder):
         raise DemoError("The emulator recording did not finalize.") from None
 
 
+def adapter_startup_reason(log):
+    # Emit a fixed classification only. Tracebacks, addresses and environment
+    # values must stay in the runner-local file, even on failure.
+    with log.open("rb") as stream:
+        stream.seek(max(0, log.stat().st_size - 8192))
+        tail = stream.read(8192).decode(errors="replace")
+    if "gRPC server port not found" in tail:
+        return "Netsim did not publish a discoverable gRPC port"
+    if "StatusCode.UNAVAILABLE" in tail or "Connection refused" in tail:
+        return "Netsim gRPC endpoint was unavailable"
+    if "ImportError:" in tail or "ModuleNotFoundError:" in tail:
+        return "Bumble or its Android transport could not be imported"
+    if "TransportSpecError:" in tail or "TransportInitError:" in tail:
+        return "Bumble rejected its Netsim transport configuration"
+    if "HCI_StatusError:" in tail:
+        return "Netsim refused a Bluetooth controller request"
+    if "AttributeError:" in tail or "TypeError:" in tail:
+        return "Bumble adapter API initialization failed"
+    return "no recognized startup error"
+
+
 def capture(folder):
-    adapter = subprocess.Popen(
-        [sys.executable, str(Path(__file__).with_name("adapter.py")), str(folder)],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
+    log = folder / "adapter-stderr.log"
+    adapter_env = {key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR", "XDG_RUNTIME_DIR", "LANG")
+                   if key in os.environ}
+    with os.fdopen(os.open(log, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as stderr:
+        adapter = subprocess.Popen(
+            [sys.executable, str(Path(__file__).with_name("adapter.py")), str(folder)],
+            env=adapter_env, stdout=subprocess.DEVNULL, stderr=stderr,
+        )
     recorder = None
     try:
-        wait("Netsim GATT advertising", lambda: (folder / "adapter.ready").is_file(), 15)
+        def advertising():
+            if (code := adapter.poll()) is not None:
+                raise DemoError(f"Netsim adapter exited before advertising (status {code}): {adapter_startup_reason(log)}.")
+            return (folder / "adapter.ready").is_file()
+
+        wait("Netsim GATT advertising", advertising, 15)
         open_live()
         adb("shell", "settings", "put", "system", "show_touches", "1")
         recorder = subprocess.Popen([*ADB, "shell", "screenrecord", "--time-limit", "165", REMOTE_VIDEO],

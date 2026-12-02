@@ -1,5 +1,7 @@
 import os
 import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, call, patch
 
@@ -99,3 +101,28 @@ class ForegroundServiceTests(unittest.TestCase):
         self.assertFalse(capture.trip_service_is_foreground(output.replace("club.skale.xpeed/.AnotherService", "other.app/.TripService")))
         self.assertFalse(capture.trip_service_is_foreground(output.replace("  * ServiceRecord{631a u0 club.skale.xpeed/.AnotherService}", "  Connection bindings to services:")))
         self.assertFalse(capture.trip_service_is_foreground(output.replace(".AnotherService}", ".TripService}").replace("foregroundId=7001", "foregroundId=70010")))
+
+class AdapterStartupTests(unittest.TestCase):
+    def test_diagnostic_keeps_raw_trace_and_values_out_of_output(self):
+        with TemporaryDirectory() as temp:
+            log = Path(temp) / "adapter-stderr.log"
+            log.write_text("Traceback: private example value 123456\nTransportInitError: gRPC server port not found\n", encoding="utf8")
+            reason = capture.adapter_startup_reason(log)
+            self.assertEqual(reason, "Netsim did not publish a discoverable gRPC port")
+            self.assertNotIn("123456", reason)
+
+    def test_adapter_early_exit_uses_private_stderr_and_no_review_environment(self):
+        runner = Mock()
+        runner.poll.return_value = 3
+        with (
+            TemporaryDirectory() as temp,
+            patch.dict(os.environ, {"XPEED_PLAY_REVIEW_CODE": "123456", "XPEED_PLAY_REVIEW_PHONE": "+12025550199"}),
+            patch.object(capture.subprocess, "Popen", return_value=runner) as spawn,
+            patch.object(capture, "adb"),
+        ):
+            folder = Path(temp)
+            with self.assertRaisesRegex(capture.DemoError, "exited before advertising"):
+                capture.capture(folder)
+            self.assertEqual(list(folder.iterdir()), [folder / "adapter-stderr.log"])
+            self.assertNotIn("XPEED_PLAY_REVIEW_CODE", spawn.call_args.kwargs["env"])
+            self.assertNotIn("XPEED_PLAY_REVIEW_PHONE", spawn.call_args.kwargs["env"])
