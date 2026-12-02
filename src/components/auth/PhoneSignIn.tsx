@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Loader2, Phone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -41,6 +42,8 @@ export function PhoneSignIn({ onSignedIn }: { onSignedIn: () => void }) {
     ...(typeof navigator === 'undefined' ? [] : navigator.languages ?? [navigator.language]),
   ]));
   const [phoneInput, setPhoneInput] = useState('');
+  const [phoneConsent, setPhoneConsent] = useState(false);
+  const noticeId = useId();
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -76,7 +79,7 @@ export function PhoneSignIn({ onSignedIn }: { onSignedIn: () => void }) {
   };
 
   const sendCode = async (target: string) => {
-    if (pending.current) return;
+    if (pending.current || !phoneConsent) return;
     pending.current = true;
     setBusy(true);
     setError('');
@@ -97,6 +100,7 @@ export function PhoneSignIn({ onSignedIn }: { onSignedIn: () => void }) {
 
   const submitPhone = (e: FormEvent) => {
     e.preventDefault();
+    if (!phoneConsent) return;
     const e164 = normalizePhone(phoneInput, countryCode);
     if (!e164) return setError(t('auth.phone.errInvalidPhone', 'Enter a valid phone number.'));
     void sendCode(e164);
@@ -129,6 +133,7 @@ export function PhoneSignIn({ onSignedIn }: { onSignedIn: () => void }) {
     if (pending.current) return;
     cancelPhoneChallenge();
     setStep('phone');
+    setPhoneConsent(false);
     setCode('');
     setError('');
   };
@@ -195,8 +200,10 @@ export function PhoneSignIn({ onSignedIn }: { onSignedIn: () => void }) {
         <div className="flex h-12 gap-2">
           <Select
             value={countryCode}
+            disabled={busy}
             onValueChange={(next) => {
               setCountryCode(next);
+              setPhoneConsent(false);
               setPhoneInput((current) => maskPhoneInput(current, next));
             }}
           >
@@ -219,7 +226,11 @@ export function PhoneSignIn({ onSignedIn }: { onSignedIn: () => void }) {
             <Input
               id="signin-phone"
               value={phoneInput}
-              onChange={(e) => setPhoneInput(maskPhoneInput(e.target.value, countryCode))}
+              onChange={(e) => {
+                setPhoneInput(maskPhoneInput(e.target.value, countryCode));
+                setPhoneConsent(false);
+              }}
+              disabled={busy}
               type="tel"
               inputMode="tel"
               autoComplete="tel-national"
@@ -232,7 +243,26 @@ export function PhoneSignIn({ onSignedIn }: { onSignedIn: () => void }) {
           </div>
         </div>
       </div>
-      <Button type="submit" size="lg" className="w-full" disabled={busy || phoneInput.replace(/\D/g, '').length < 7} data-testid="button-send-code">
+      <div className="space-y-2">
+        <p id={noticeId} className="text-xs leading-relaxed text-muted-foreground">
+          {t('auth.phone.googleNotice', 'Google receives and stores your phone number for sign-in and to prevent spam and abuse across Google services.')}{' '}
+          <Link to="/privacy" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">
+            {t('auth.phone.privacyLink', 'Xpeed Privacy Policy')}
+          </Link>
+        </p>
+        <label className="flex cursor-pointer items-start gap-2 text-sm leading-snug">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 shrink-0 accent-primary"
+            checked={phoneConsent}
+            disabled={busy}
+            aria-describedby={noticeId}
+            onChange={(event) => setPhoneConsent(event.target.checked)}
+          />
+          <span>{t('auth.phone.googleConsent', 'I agree to send my phone number to Google for these purposes.')}</span>
+        </label>
+      </div>
+      <Button type="submit" size="lg" className="w-full" disabled={busy || !phoneConsent || phoneInput.replace(/\D/g, '').length < 7} data-testid="button-send-code">
         {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
         {t('auth.phone.sendCode', 'Send code')}
         {!busy && <ArrowRight className="ml-2 h-4 w-4" />}

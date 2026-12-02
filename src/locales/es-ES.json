@@ -2227,6 +2227,9 @@
     "phone": {
       "country": "País",
       "phoneLabel": "Número de móvil",
+      "googleNotice": "Google recibe y guarda tu número de teléfono para iniciar sesión y prevenir el spam y los abusos en los servicios de Google.",
+      "privacyLink": "Política de Privacidad de Xpeed",
+      "googleConsent": "Acepto enviar mi número de teléfono a Google para estos fines.",
       "sendCode": "Enviar código",
       "codeTitle": "Escribe el código",
       "codeSent": "Enviamos un código de 6 dígitos a {{phone}}.",
