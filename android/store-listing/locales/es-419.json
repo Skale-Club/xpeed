@@ -1,0 +1,5 @@
+{
+  "title": "Xpeed",
+  "shortDescription": "Registra el mantenimiento, lee datos OBD2 y compara vueltas del simulador.",
+  "fullDescription": "Xpeed reúne el historial de tu auto y los datos de tus vueltas en el simulador.\n\nReal\nRegistra las cargas de combustible y el mantenimiento. Conecta un adaptador OBD2 con Bluetooth Low Energy (BLE) para registrar viajes, leer los datos disponibles del vehículo y entender los códigos de falla en lenguaje sencillo. Para leer datos OBD2, necesitas un vehículo compatible y un adaptador OBD2 BLE por separado.\n\nVirtual\nConsulta tus sesiones, compara vueltas y sigue tus mejores tiempos. Para grabar y sincronizar nuevas vueltas, instala Xpeed Companion en una PC con Windows y un simulador compatible, y vincula Companion con tu cuenta de Xpeed."
+}

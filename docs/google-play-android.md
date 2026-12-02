@@ -35,3 +35,8 @@ Regular builds keep the signed live-site and bundled sideload APKs and
 their existing release links. The Play dispatch publishes its AAB as a
 workflow artifact. App distribution on Google Play is handled in Play
 Console.
+
+## Store listing
+
+Use the [Play listing package](../android/store-listing/README.md) for the
+three localized descriptions, shared store graphics and screenshot paths.

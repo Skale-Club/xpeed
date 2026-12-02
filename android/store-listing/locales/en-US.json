@@ -1,0 +1,5 @@
+{
+  "title": "Xpeed",
+  "shortDescription": "Track car maintenance, read OBD2 data, and compare simulator laps.",
+  "fullDescription": "Xpeed brings your car records and simulator lap data into one app.\n\nReal\nLog fuel stops and maintenance. Connect a compatible Bluetooth Low Energy (BLE) OBD2 adapter to record trips, read available vehicle data and see diagnostic trouble codes in plain language. OBD2 readings require a compatible vehicle and a separate BLE OBD2 adapter.\n\nVirtual\nReview simulator sessions, compare laps and track personal bests. To record and sync new laps, install Xpeed Companion on a Windows PC with a supported simulator and pair it with your Xpeed account."
+}
