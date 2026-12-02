@@ -35,7 +35,7 @@ await build({
   entryPoints: {
     pair: 'api/sim/pair.ts', laps: 'api/sim/laps.ts', codes: 'api/sim/codes.ts', tracks: 'api/sim/tracks.ts', v1: 'api/sim/v1.ts', publicshare: 'api/sim/public.ts',
     plausibility: 'api/sim/_plausibility.ts', tyres: 'api/sim/_tyres.ts', social: 'api/sim/_social.ts', shared: 'api/sim/_shared.ts', backend: 'api/_backend.ts', webserver: 'server/index.ts',
-    lapfile: 'src/lib/sim/lap-file.ts', serverdb: 'server/db.ts', identity: 'server/identity.ts', account: 'server/account-route.ts', jobs: 'server/jobs.ts',
+    lapfile: 'src/lib/sim/lap-file.ts', serverdb: 'server/db.ts', identity: 'server/identity.ts', account: 'server/account-route.ts', policy: 'server/play-policy-route.ts', jobs: 'server/jobs.ts',
   },
   outdir: temp, bundle: true, splitting: true, platform: 'node', format: 'esm', outExtension: { '.js': '.mjs' },
   external: ['pg', 'jose', '@supabase/supabase-js'], tsconfig: 'tsconfig.app.json', absWorkingDir: root, logLevel: 'error', plugins: [edgeFunctions],
@@ -53,6 +53,7 @@ const { getPool } = await load('serverdb.mjs');
 const { gzipLap, gunzipLap, gunzipLapHeader } = await load('lapfile.mjs');
 const { useKeysForTesting } = await load('identity.mjs');
 const { createAccountRoute } = await load('account.mjs');
+const { createPlayPolicyRoute } = await load('policy.mjs');
 const { openBackend } = await load('backend.mjs');
 
 const checks = [];
@@ -94,6 +95,8 @@ try {
     .setProtectedHeader({ alg: 'RS256', kid: 'k1' }).setIssuer('https://securetoken.google.com/skaleclub').setAudience('skaleclub')
     .setSubject(sub).setIssuedAt().setExpirationTime('10m').sign(privateKey);
   const accounts = createAccountRoute();
+  const policy = createPlayPolicyRoute('terms');
+  let termsVersion;
   const tokens = {}, ids = {}, secrets = [];
   // A: the main driver. B: A's friend. C: a stranger. D: a driver whose laps are implausible. E: a moderator. F: the person who erases their data.
   const people = { A: 'Ana Realname', B: 'Bruno Realname', C: 'Carla Realname', D: 'Davi Realname', E: 'Elisa Realname', F: 'Fabio Realname' };
@@ -105,7 +108,17 @@ try {
     const r = await accounts(new Request('http://x/api/account', { method: 'POST', headers: { authorization: `Bearer ${tokens[name]}` } }));
     assert.equal(r.status, 200);
     ids[name] = (await r.json()).id;
-    await direct.query('INSERT INTO public.play_terms_acceptances(user_id, version) VALUES ($1, $2)', [ids[name], '2026-12-02']);
+    const policyPath = 'http://x/api/terms-acceptance';
+    const headers = { authorization: `Bearer ${tokens[name]}`, 'content-type': 'application/json' };
+    if (!termsVersion) {
+      const policyStatus = await policy(new Request(policyPath, { headers }));
+      assert.equal(policyStatus.status, 200);
+      termsVersion = (await policyStatus.json()).version;
+    }
+    const accepted = await policy(new Request(policyPath, {
+      method: 'POST', headers, body: JSON.stringify({ version: termsVersion }),
+    }));
+    assert.equal(accepted.status, 200);
     const email = `${name.toLowerCase()}.secret@example.com`;
     await direct.query('UPDATE public.app_accounts SET email = $2, full_name = $3, phone = $4 WHERE id = $1', [ids[name], email, fullName, phone]);
     secrets.push(email, `${name.toLowerCase()}.secret`, fullName, phone, `uid-${name.toLowerCase()}`, ids[name]);
@@ -222,10 +235,20 @@ try {
   const entryHandles = (r) => r.body.entries.map((e) => e.handle);
   /** Drivers that exist only in the database (no sign-in): an account, a public profile and one lap on a board. */
   const fakeDrivers = async (count, prefix, { track, car, game = 'lmu', startMs = 100_000, step = 10, visibility = 'public' }) => {
+    // These accounts have no sign-in identity. Seed receipts only in the isolated test database.
+    const seeded = await direct.query(
+      `WITH accounts AS (
+         INSERT INTO public.app_accounts(id, email)
+         SELECT gen_random_uuid(), 'fake-' || $1::text || '-' || g || '@example.com' FROM generate_series(1, $2::int) g
+         RETURNING id
+       )
+       INSERT INTO public.play_terms_acceptances(user_id, version)
+       SELECT id, $3 FROM accounts RETURNING user_id`, [prefix, count, termsVersion]);
     const made = await direct.query(
-      `WITH a AS (INSERT INTO public.app_accounts(id, email) SELECT gen_random_uuid(), 'fake-' || $1::text || '-' || g || '@example.com' FROM generate_series(1, $2::int) g RETURNING id)
-       INSERT INTO public.sim_profiles(user_id, handle, display_name, visibility)
-       SELECT id, $1::text || '_' || lpad(row_number() OVER ()::text, 3, '0'), 'Fake ' || $1::text, $3 FROM a RETURNING user_id, handle`, [prefix, count, visibility]);
+      `INSERT INTO public.sim_profiles(user_id, handle, display_name, visibility)
+       SELECT id, $1::text || '_' || lpad(row_number() OVER ()::text, 3, '0'), 'Fake ' || $1::text, $3
+       FROM unnest($2::uuid[]) AS ids(id) RETURNING user_id, handle`,
+      [prefix, seeded.rows.map(({ user_id }) => user_id), visibility]);
     if (track) {
       await direct.query(
         `INSERT INTO public.sim_laps (user_id, identity, game, track_name, car_name, lap_number, time_ms, valid, started_at, sample_count, size_bytes, storage_path, plausible, plausibility, track_variant_known)
@@ -1999,6 +2022,9 @@ try {
       assert.deepEqual(columns.map((c) => [c.plausible, c.plausibility, c.hidden]), [[null, null, false], [null, null, false], [null, null, false]], 'old laps: no verdict yet, not hidden');
       assert.equal((await client.query('SELECT count(*)::int AS n FROM public.sim_profiles')).rows[0].n, 0, 'no profile is made by the migration');
       assert.deepEqual((await client.query('SELECT tyre_compound, tyre_read FROM public.sim_laps ORDER BY identity')).rows.map((r) => [r.tyre_compound, r.tyre_read]), [[null, false], [null, false], [null, false]], 'old laps wait for the tyre backfill');
+
+      // These legacy fixtures have no sign-in identity. Record the test receipts for their public ranking scenario.
+      await client.query('INSERT INTO public.play_terms_acceptances(user_id, version) SELECT unnest($1::uuid[]), $2', [[u1, u2], termsVersion]);
 
       // The ingest keeps working, now with the verdict and a profile.
       const made = (await client.query('SELECT public.sim_ingest_lap($1, NULL, $2::jsonb, 1000000) AS r', [u1, lapJson('new-1', 89_000, { started_at: '2026-11-11T10:00:00.000Z', plausible: true, plausibility: { v: 1, failed: [] } })])).rows[0].r;
