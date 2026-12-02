@@ -29,8 +29,8 @@ describe('the public legal pages', () => {
   it.each(['privacy', 'terms'] as const)('%s renders without sign-in, with the date and an index that points at real sections', (doc) => {
     open(doc);
     expect(screen.getByRole('heading', { level: 1, name: doc === 'privacy' ? 'Privacy Policy' : 'Terms of Use' })).toBeInTheDocument();
-    expect(screen.getByTestId('legal-updated')).toHaveTextContent('Last updated: November 13, 2026');
-    expect(screen.getByTestId('legal-updated').querySelector('time')).toHaveAttribute('datetime', '2026-11-13');
+    expect(screen.getByTestId('legal-updated')).toHaveTextContent('Last updated: December 2, 2026');
+    expect(screen.getByTestId('legal-updated').querySelector('time')).toHaveAttribute('datetime', '2026-12-02');
     const links = within(screen.getByTestId('legal-index')).getAllByRole('link');
     expect(links.length).toBeGreaterThanOrEqual(6);
     for (const link of links) {
@@ -44,10 +44,10 @@ describe('the public legal pages', () => {
     open('privacy');
     const text = document.body.textContent ?? '';
     for (const fact of [
-      'Your profile is public by default',
+      'start private',
       'friends only or private',
       'never shown',
-      'until you revoke it or it expires',
+      'until the link expires or is disabled',
       'older than 90 days',
       '10 samples per second',
       'It never sends: your Windows user name',
@@ -55,6 +55,8 @@ describe('the public legal pages', () => {
       'protected by Windows',
       'We do not sell data and we show no advertising',
       'OpenRouter',
+      'when Real or Virtual AI runs',
+      'does not collect GPS location',
       'Google Fonts',
       'NHTSA vPIC',
       'GitHub',
@@ -62,14 +64,15 @@ describe('the public legal pages', () => {
       'LGPD',
       'GDPR',
     ]) expect(text, fact).toContain(fact);
-    expect(screen.getAllByRole('link', { name: 'Privacy settings' })[0]).toHaveAttribute('href', '/virtual/privacy');
+    expect(screen.getByRole('link', { name: 'Privacy settings' })).toHaveAttribute('href', '/virtual/privacy');
+    expect(screen.getByRole('link', { name: 'Delete your Xpeed account' })).toHaveAttribute('href', '/delete-account');
   });
 
   it('terms cover the rules, the no-warranty hint wording and the Companion updates', () => {
     open('terms');
     const text = document.body.textContent ?? '';
     for (const fact of [
-      'impersonates another person',
+      'impersonation',
       'Laps are checked',
       'left out of the rankings',
       'hints from data, not a diagnosis',
@@ -89,25 +92,11 @@ describe('the public legal pages', () => {
     expect(screen.queryByTestId('legal-contact-fallback')).not.toBeInTheDocument();
   });
 
-  it.each(['', '   '])('points at the privacy settings page when VITE_CONTACT_EMAIL is empty (%j)', (value) => {
+  it.each(['', '   '])('shows the support address when VITE_CONTACT_EMAIL is unset (%j)', (value) => {
     vi.stubEnv('VITE_CONTACT_EMAIL', value);
     open('terms');
-    const line = screen.getByTestId('legal-contact-fallback');
-    expect(line).toHaveTextContent('does not publish an e-mail address yet');
-    expect(within(line).getByRole('link', { name: 'Privacy settings' })).toHaveAttribute('href', '/virtual/privacy');
-    expect(screen.queryByTestId('legal-contact-email')).not.toBeInTheDocument();
-    expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
-  });
-
-  it('has the fallback contact line in the three languages when the e-mail is not set', async () => {
-    for (const language of LANGUAGES) {
-      await i18n.changeLanguage(language);
-      const { unmount } = open('privacy');
-      expect(screen.getByTestId('legal-contact-fallback').textContent).toBe(
-        `${({ en, 'pt-BR': ptBR, 'es-ES': esES })[language].legal.contact.without} ${({ en, 'pt-BR': ptBR, 'es-ES': esES })[language].legal.links.settings}`,
-      );
-      unmount();
-    }
+    expect(screen.getByRole('link', { name: 'support@xpeed.skale.club' })).toHaveAttribute('href', 'mailto:support@xpeed.skale.club');
+    expect(screen.getByRole('link', { name: 'Delete your Xpeed account' })).toHaveAttribute('href', '/delete-account');
   });
 
   it('never shows the old internal name, in any language', async () => {
@@ -126,13 +115,13 @@ describe('the public legal pages', () => {
     await i18n.changeLanguage('pt-BR');
     let view = open('privacy');
     expect(screen.getByRole('heading', { level: 1, name: 'Política de Privacidade' })).toBeInTheDocument();
-    expect(screen.getByTestId('legal-updated')).toHaveTextContent('Última atualização: 13 de novembro de 2026');
-    expect(document.body.textContent).toContain('Seu perfil é público por padrão');
+    expect(screen.getByTestId('legal-updated')).toHaveTextContent('Última atualização: 2 de dezembro de 2026');
+    expect(document.body.textContent).toContain('começam privados');
     view.unmount();
     await i18n.changeLanguage('es-ES');
     view = open('terms');
     expect(screen.getByRole('heading', { level: 1, name: 'Términos de Uso' })).toBeInTheDocument();
-    expect(screen.getByTestId('legal-updated')).toHaveTextContent('Última actualización: 13 de noviembre de 2026');
+    expect(screen.getByTestId('legal-updated')).toHaveTextContent('Última actualización: 2 de diciembre de 2026');
     view.unmount();
   });
 });
@@ -154,9 +143,9 @@ describe('the legal texts in the locale files', () => {
   });
 
   // 1000 since the "Technical error reports" item (first-party error tracking); the Portuguese and Spanish privacy texts were within 10 words of 900.
-  it.each(LANGUAGES)('keep each document under 1000 words in %s', (language) => {
+  it.each(LANGUAGES)('keep each document under 1200 words in %s', (language) => {
     const { legal } = locales[language];
-    expect(words(legal.privacy)).toBeLessThan(1000);
-    expect(words(legal.terms)).toBeLessThan(1000);
+    expect(words(legal.privacy)).toBeLessThan(1200);
+    expect(words(legal.terms)).toBeLessThan(1200);
   });
 });

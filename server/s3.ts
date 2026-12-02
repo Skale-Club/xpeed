@@ -283,13 +283,13 @@ export class S3Store implements FileStore {
     return found.slice(offset, offset + Math.min(Math.max(limit, 0), 1000));
   }
 
-  async *listAll(bucket: string, prefix = ''): AsyncGenerator<{ path: string; size: number }> {
+  async *listAll(bucket: string, prefix = '', { includeHidden = false } = {}): AsyncGenerator<{ path: string; size: number }> {
     const root = `${checkBucket(bucket)}/`;
     const base = `${root}${prefix ? `${checkPath(prefix)}/` : ''}`;
     for await (const page of this.pages(base, false)) {
       for (const file of page.files.sort((a, b) => nameOrder(a.key, b.key))) {
         const path = file.key.slice(root.length);
-        if (!path || path.endsWith('/') || path.split('/').some((part) => part.startsWith('.'))) continue;
+        if (!path || path.endsWith('/') || (!includeHidden && path.split('/').some((part) => part.startsWith('.')))) continue;
         yield { path, size: file.size };
       }
     }

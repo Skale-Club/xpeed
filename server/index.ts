@@ -45,6 +45,8 @@ import pg from 'pg';
 import { migrate, ensureIdentityProject } from '../db/migrate.mjs';
 import { asService, databaseConfigured } from './db';
 import { createAccountRoute } from './account-route';
+import { ACCOUNT_DELETION_BODY_BYTES, createAccountDeletionRoute } from './account-deletion-route';
+import { createPlayPolicyRoute } from './play-policy-route';
 import { createDbRoute } from './db-route';
 import { createStorageRoute, storageStatus } from './storage-route';
 import { deepHealth, diskUsage } from './health';
@@ -63,6 +65,8 @@ const routes = new Map<string,Handler>([
   ['/.well-known/oauth-protected-resource',protectedResource],['/api/wellknown/oauth-protected-resource',protectedResource],
   ['/api/oauth/register',register],['/api/oauth/issue-code',issueCode],['/api/oauth/token',token],
   ['/api/account',createAccountRoute()],['/api/db',createDbRoute()],
+  ['/api/account/deletion',createAccountDeletionRoute()],
+  ['/api/terms-acceptance',createPlayPolicyRoute('terms')],['/api/content-reports',createPlayPolicyRoute('reports')],
   ['/api/sim/pair',simPair],['/api/sim/laps',simLaps],['/api/sim/codes',simCodes],['/api/sim/devices',simDevices],['/api/sim/coach',simCoach],['/api/sim/link',simLink],['/api/sim/tracks',simTracks],['/api/sim/games',simGames],['/api/sim/me',simMe],['/api/sim/web-session',(req: Request)=>simWebSession(req)],['/api/sim/heartbeat',simHeartbeat],['/api/sim/reference',simReference],['/api/sim/live',simLive],['/api/sim/companion-errors',simCompanionErrors],['/api/client-errors',clientErrors],
   ['/api/companion/latest',companionLatest],['/api/companion/download',companionDownload],
   ['/api/car-brands',carBrands],
@@ -170,7 +174,7 @@ export function createXpeedServer(options: { staticRoot?: string; origin?: strin
         }
         let response: Response;
         try {
-          const body=await requestBody(req,url.pathname.replace(/\/$/,'')==='/api/sim/coach'?MAX_COACH_BODY_BYTES:url.pathname==='/api/db'?MAX_DB_BODY_BYTES:url.pathname.replace(/\/$/,'')==='/api/sim/heartbeat'?MAX_HEARTBEAT_BODY_BYTES:url.pathname.replace(/\/$/,'')==='/api/sim/live'?MAX_LIVE_BODY_BYTES:['/api/client-errors','/api/sim/companion-errors'].includes(url.pathname.replace(/\/$/,''))?MAX_ERROR_REPORT_BODY_BYTES:url.pathname==='/api/sim/laps'?MAX_LAP_BODY_BYTES:url.pathname.replace(/\/$/,'')==='/api/sim/tracks'?MAX_TRACK_BODY_BYTES:url.pathname.startsWith('/api/storage/')?MAX_STORAGE_BODY_BYTES:url.pathname.startsWith('/api/fn/')?MAX_FUNCTION_BODY_BYTES:MAX_BODY_BYTES);
+          const body=await requestBody(req,url.pathname.replace(/\/$/,'')==='/api/account/deletion'?ACCOUNT_DELETION_BODY_BYTES:['/api/terms-acceptance','/api/content-reports'].includes(url.pathname.replace(/\/$/,''))?512:url.pathname.replace(/\/$/,'')==='/api/sim/coach'?MAX_COACH_BODY_BYTES:url.pathname==='/api/db'?MAX_DB_BODY_BYTES:url.pathname.replace(/\/$/,'')==='/api/sim/heartbeat'?MAX_HEARTBEAT_BODY_BYTES:url.pathname.replace(/\/$/,'')==='/api/sim/live'?MAX_LIVE_BODY_BYTES:['/api/client-errors','/api/sim/companion-errors'].includes(url.pathname.replace(/\/$/,''))?MAX_ERROR_REPORT_BODY_BYTES:url.pathname==='/api/sim/laps'?MAX_LAP_BODY_BYTES:url.pathname.replace(/\/$/,'')==='/api/sim/tracks'?MAX_TRACK_BODY_BYTES:url.pathname.startsWith('/api/storage/')?MAX_STORAGE_BODY_BYTES:url.pathname.startsWith('/api/fn/')?MAX_FUNCTION_BODY_BYTES:MAX_BODY_BYTES);
           const request=new Request(new URL(url.pathname+url.search,origin),{method:req.method,headers,signal:controller.signal,...(body?{body:body.buffer as ArrayBuffer}:{})});
           if(device)rememberDevice(request,device);
           response=await handler(request);

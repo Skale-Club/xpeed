@@ -1,3 +1,4 @@
+import { ContentReportButton } from '@/components/legal/ContentReportButton';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -216,7 +217,10 @@ export default function SessionDetail() {
             <CardContent className="flex gap-3 p-4">
               <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <div className="space-y-1">
-                {aiSummary && <p className="text-sm leading-relaxed">{aiSummary}</p>}
+                {aiSummary && <>
+                  <p className="text-sm leading-relaxed">{aiSummary}</p>
+                  <ContentReportButton kind="trip_summary" target={session.id} />
+                </>}
                 {analysisOutdated && <p className="text-sm text-muted-foreground">{t('tripDetail.analysisOutdated', 'The summary below is from before the new check.')}</p>}
               </div>
             </CardContent>

@@ -490,6 +490,7 @@ export async function handleSocial(req: Request, parts: string[], out: { send: S
     }
   } catch (error) {
     if (error instanceof Invalid) return problem(error.code, 400);
+    if ((error as { message?: string })?.message === 'terms_acceptance_required') return problem('terms_acceptance_required', 403);
     failed('sim_social_failed', error);
     return problem('unavailable', 503);
   }

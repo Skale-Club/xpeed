@@ -8,6 +8,7 @@ import { PageLoader } from '@/components/PageLoader';
 import { useTranslation } from 'react-i18next';
 import AIProviderSection from '@/components/admin/AIProviderSection';
 import { AccountAIProviderSection } from '@/components/admin/AccountAIProviderSection';
+import { ContentModerationQueue } from '@/components/legal/ContentModerationQueue';
 import { RacingAdmin } from '@/components/social/RacingAdmin';
 import { ProblemsSection } from '@/components/social/ProblemsSection';
 import { PageHeader } from '@/components/ui/page-header';
@@ -56,6 +57,7 @@ export default function AdminPage() {
 
         {/* Racing games: the reports to decide on, the lap inspector and the plausibility recheck. Admins only. */}
         <RacingAdmin />
+        <ContentModerationQueue />
 
         {/* The logo has one source so the site, the icons and the Android app always match. */}
         <Alert>

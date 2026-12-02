@@ -1,0 +1,30 @@
+# Fulfill a Xpeed account deletion
+
+The in-app request creates a durable pending row. A person who cannot sign in can contact Xpeed through the public deletion page. Support should review the queue and that mailbox regularly. A signed-in request is authorized for the account selected by the Xpeed sign-in system.
+
+## Intake
+
+- Use the Xpeed account UUID and deletion request UUID. The operator tool shows these with the source, timestamp and status.
+- For support requests, verify control of a previously verified email or phone attached to the exact account via an approved support channel. A sender's address, a submitted phone number, public profile details, or a screenshot alone is insufficient. Keep sign-in credentials and one-time login codes out of support. Escalate ambiguous or unmatched cases for identity review before queueing.
+- For the verified support case, run `node scripts/ops/account-deletion.mjs queue-support --account <account-uuid> --verified-support`. An existing request is returned for retries. For an authenticated in-app request, use the existing row.
+- Review any legal preservation obligation before executing. Handle separate support correspondence and backup expiry under the corresponding retention policy. The application queue contains no contact address. A completed receipt can confirm status without returning account details.
+
+## Run on the standalone Xpeed backend
+
+Run from the checked-out release source, with Node and the project's dependencies installed, from a trusted operator environment that can access the exact active Xpeed database and storage. The production application image only ships built runtime files. Use the checked-out source on a restricted maintenance runner with access to the same storage mount or bucket. Use production authorization before changing a live account.
+
+Provide `DATABASE_URL` and `DATABASE_SSL` as used by the backend. Disk needs an explicit `STORAGE_DIR` pointing to the real mounted data directory. S3 uses the same `STORAGE_DRIVER=s3`, endpoint, bucket, credentials, region and path-style setting as the backend. Keep credentials in the operator environment. Verify that the identified data source and storage destination are the corresponding pair. This tool is for standalone Xpeed only. The shared Firebase/Google identity is outside its scope. The command refuses a managed Supabase Auth database or a database with legacy sign-in enabled.
+
+1. Run `node scripts/ops/account-deletion.mjs list` to check up to 100 outstanding requests. Review the source and match the request to the exact verified account.
+2. For execution, first pause and drain Xpeed API writers, maintenance jobs and other direct writers on every instance. Reserve enough time for both phases. Requests already in flight may still hold authorization and write files outside the database; the operator must keep these writers paused until the verification pass has completed. A preview can be inspected before the pause, then refreshed after the pause.
+3. Run `node scripts/ops/account-deletion.mjs plan --request <request-uuid> --account <account-uuid>`. It previews direct foreign-key rows, retained rows to minimize, and files in the exact owner prefix. An unfamiliar FK or another account's reference requires review.
+4. Run `node scripts/ops/account-deletion.mjs erase --request <request-uuid> --account <account-uuid> --confirm <erase-plan-hash> --writers-paused`. The hash is tied to the reviewed database/storage target, request, scope and current summary. A change forces a fresh plan. Run the same command with `--i-know-this-is-production` for a verified production target, where the repository guard asks for the exact production host and target name in an interactive terminal. The erasure transaction removes account rows and credential mappings, cascades to account data and existing shares, minimizes affected security/moderation records, and persists the exact file ledger. Its state becomes `storage_pending`.
+5. Repeat the plan command for the cleanup phase. Run `node scripts/ops/account-deletion.mjs cleanup --request <request-uuid> --account <account-uuid> --confirm <cleanup-plan-hash> --writers-paused`, with the same production guard when applicable. Cleanup checks the stored storage target fingerprint, deletes owned files in batches, lists the prefix again, and completes only after active objects are gone. A storage failure leaves the remaining work recoverable. Keep writers paused, run a fresh plan and retry cleanup. Missing files are safe to retry.
+6. Check that cleanup reports `complete` and the request no longer appears in the pending list. Resume the Xpeed services and jobs. Respond through the verified support channel where available. The receipt retains its request ID, source and timing for accountability. Xpeed's one-way identity tombstones prevent recreation through the same linked login subjects.
+
+## Storage and recovery boundaries
+
+- Files in the native application's local cache, exports a person made, and copies made by third parties are outside server-side account deletion. Signed share URLs are invalidated by active file removal; allow any previously cached material to expire under its applicable policy.
+- The cleanup checks the active filesystem or object keys. Backups, S3 version history, retention locks and replicas are governed by the corresponding infrastructure policy. Verify the configured expiry and handle these layers separately if required. Existing version history must not be presented as immediately erased.
+- A restored pre-deletion backup can restore deleted information. Before using it in production, reconcile completed deletion records and tombstones from the authoritative recovery process, then re-apply affected deletions in the isolated restore. Keep restores private until that reconciliation is complete.
+- When the tool reports cross-account references, unknown constraints, an out-of-scope path or unavailable storage, review the exact request and infrastructure state. Do not bypass those checks or treat erasure as complete. Test operator changes only on disposable data.

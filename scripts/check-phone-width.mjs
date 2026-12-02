@@ -32,7 +32,7 @@ const ROUTES = [
   '/virtual/tracks', `/virtual/tracks/${id('00000001', 7)}`, `/virtual/tracks/${id('00000001', 1)}`,
   '/virtual/cars', `/virtual/cars/${id('00000002', 6)}`, `/virtual/cars/${id('00000002', 1)}`,
   '/virtual/leaderboards', '/virtual/friends', '/virtual/drivers/apex_anna', '/virtual/profile', '/virtual/privacy', '/virtual/companion', '/virtual/live',
-  '/companion', '/privacy', '/terms', '/not-a-page',
+  '/companion', '/privacy', '/delete-account', '/terms', '/not-a-page',
 ];
 
 function loadPlaywright() {

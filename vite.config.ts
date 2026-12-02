@@ -21,13 +21,24 @@ function dataApiForDev(mode: string): Plugin {
       // Development only: files stay in the project folder and links are signed with a fixed key.
       process.env.STORAGE_DIR ??= path.resolve(process.cwd(), ".dev-files");
       process.env.STORAGE_SECRET ??= "development-only-secret";
-      const mount = (prefix: string, load: () => Promise<(request: Request) => Promise<Response>>) =>
+      const mount = (prefix: string, load: () => Promise<(request: Request) => Promise<Response>>, maxBytes = Infinity) =>
         server.middlewares.use(prefix, async (req, res) => {
           try {
             const chunks: Buffer[] = [];
-            for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+            let bytes = 0;
+            for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+              const part = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+              bytes += part.length;
+              if (bytes > maxBytes) {
+                req.resume();
+                res.writeHead(413).end();
+                return;
+              }
+              chunks.push(part);
+            }
             const headers = new Headers();
             for (const [name, value] of Object.entries(req.headers)) if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(",") : value);
+            headers.set('x-real-ip', req.socket.remoteAddress ?? '');
             const hasBody = req.method !== "GET" && req.method !== "HEAD";
             // Connect strips the mount path from req.url; the route needs the full path.
             const response = await (await load())(new Request(`http://${req.headers.host}${prefix}${req.url ?? ""}`, {
@@ -42,6 +53,12 @@ function dataApiForDev(mode: string): Plugin {
             res.end(JSON.stringify({ error: "unavailable", detail: error instanceof Error ? error.message : "unknown" }));
           }
         });
+      mount("/api/account/deletion", async () => {
+        const { createAccountDeletionRoute } = await server.ssrLoadModule("/server/account-deletion-route.ts");
+        return createAccountDeletionRoute();
+      }, 256);
+      mount("/api/terms-acceptance", async () => ((await server.ssrLoadModule("/server/play-policy-route.ts")) as typeof import("./server/play-policy-route")).createPlayPolicyRoute("terms"), 512);
+      mount("/api/content-reports", async () => ((await server.ssrLoadModule("/server/play-policy-route.ts")) as typeof import("./server/play-policy-route")).createPlayPolicyRoute("reports"), 512);
       mount("/api/db", async () => ((await server.ssrLoadModule("/server/db-route.ts")) as typeof import("./server/db-route")).createDbRoute());
       mount("/api/storage", async () => ((await server.ssrLoadModule("/server/storage-route.ts")) as typeof import("./server/storage-route")).createStorageRoute());
       mount("/api/car-brands", async () => (await server.ssrLoadModule("/api/car-brands.ts")).default as (request: Request) => Promise<Response>);

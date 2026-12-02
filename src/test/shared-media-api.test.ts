@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import handler from '../../api/shared-media';
 
-const state = vi.hoisted(() => ({ report: null as null | { id: string; user_id: string; session_id: string; expires_at: string | null }, caller: 'owner', ids: null as string[] | null, photos: [] as { id: string; session_id: string; user_id: string; storage_path: string; caption: string; photo_type: string }[], signs: vi.fn() }));
+const state = vi.hoisted(() => ({ report: null as null | { id: string; user_id: string; session_id: string; expires_at: string | null }, caller: 'owner', accepted: true, ids: null as string[] | null, photos: [] as { id: string; session_id: string; user_id: string; storage_path: string; caption: string; photo_type: string }[], signs: vi.fn() }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({
-  rpc:async()=>({data:state.caller,error:null}),
+  rpc: async (name: string) => ({ data: name === 'has_play_terms' ? state.accepted : state.caller, error: null }),
   from: (table: string) => {
     const filters: Record<string, string> = {};
     return { select() { return this; }, eq(key: string, value: string) { filters[key] = value; return this; },
@@ -23,7 +23,7 @@ const photo = '22222222-2222-4222-8222-222222222222';
 const request = (method = 'GET', ids = [photo]) => new Request(`https://xpeed.test/api/shared-media?id=${id}`, { method, ...(method === 'POST' ? { headers: { Authorization: 'Bearer token' }, body: JSON.stringify({ ids }) } : {}) });
 beforeEach(() => {
   vi.stubEnv('VITE_SUPABASE_URL', 'https://example.supabase.co'); vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-only');
-  state.report = { id, user_id: 'owner', session_id: 'trip', expires_at: null }; state.caller = 'owner'; state.ids = null; state.signs.mockClear();
+  state.report = { id, user_id: 'owner', session_id: 'trip', expires_at: null }; state.caller = 'owner'; state.accepted = true; state.ids = null; state.signs.mockClear();
   state.photos = [{ id: photo, session_id: 'trip', user_id: 'owner', storage_path: 'owner/trip/test.mp4', caption: 'Overheated', photo_type: 'engine_bay' }];
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -48,4 +48,12 @@ it('stops issuing URLs when a link is revoked or expired', async () => {
   expect((await handler(request())).status).toBe(404);
   state.report = null; expect((await handler(request())).status).toBe(404);
   expect(state.signs).not.toHaveBeenCalled();
+});
+
+it('requires current terms to publish attachments while keeping an existing snapshot readable', async () => {
+  state.accepted = false;
+  expect((await handler(request('POST'))).status).toBe(403);
+  expect(state.ids).toBeNull();
+  state.ids = [photo];
+  expect((await handler(request())).status).toBe(200);
 });

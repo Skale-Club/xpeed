@@ -62,7 +62,89 @@ try {
       await db.query("INSERT INTO public.session_photos(session_id,user_id,storage_path) VALUES($1,$2,$3)",[trip,A,`${A}/photo.png`]);
       await db.query("INSERT INTO public.maintenance_events(user_id,car_profile_id,event_type,performed_at) VALUES($1,$2,'inspection','2026-10-29')",[A,car]);
       await db.query("INSERT INTO public.vehicle_issues(id,user_id,car_profile_id,canonical_key,title,severity,first_seen_at,last_seen_at) VALUES($1,$2,$3,'coolant_temp','Hot','serious',now(),now())",[issue,A,car]);
-      await db.query('INSERT INTO public.shared_reports(id,user_id,session_id) VALUES($1,$2,$3)',[share,A,trip]);
+      const publish = () => db.query('INSERT INTO public.shared_reports(id,user_id,session_id) VALUES($1,$2,$3)', [share, A, trip]);
+      await check('publishing a Real diagnostic share requires the current terms', async () => {
+        assert.equal((await db.query('SELECT public.my_play_terms() AS accepted')).rows[0].accepted, false);
+        await assert.rejects(publish(), (error) => error.message === 'terms_acceptance_required');
+        assert.equal((await db.query('SELECT public.accept_play_terms($1) AS accepted', ['previous-version'])).rows[0].accepted, false);
+        assert.equal((await db.query('SELECT public.accept_play_terms($1) AS accepted', ['2026-12-02'])).rows[0].accepted, true);
+        assert.equal((await db.query('SELECT public.my_play_terms() AS accepted')).rows[0].accepted, true);
+        await publish();
+        await assert.rejects(db.query('SELECT id FROM public.play_content_reports'), { code: '42501' });
+      });
+      await check('Companion creates a private driver before consent, without publishing profile edits or friend requests', async () => {
+        await db.exec('RESET ROLE');
+        await db.query('SELECT public.sim_ensure_profile($1)', [B]);
+        assert.equal((await db.query('SELECT visibility FROM public.sim_profiles WHERE user_id = $1', [B])).rows[0].visibility, 'private');
+        await assert.rejects(db.query("UPDATE public.sim_profiles SET visibility = 'public' WHERE user_id = $1", [B]),
+          (error) => error.message === 'terms_acceptance_required');
+        const change = (handle, name) => db.query('SELECT public.sim_set_profile($1, $2, $3, NULL)', [B, handle, name]);
+        await assert.rejects(change('private_driver', null), (error) => error.message === 'terms_acceptance_required');
+        await assert.rejects(change(null, 'Private driver'), (error) => error.message === 'terms_acceptance_required');
+        await db.query('SELECT public.sim_ensure_profile($1)', [A]);
+        const recipient = (await db.query('SELECT handle FROM public.sim_profiles WHERE user_id = $1', [A])).rows[0].handle;
+        await assert.rejects(db.query('SELECT public.sim_friend_request($1, $2)', [B, recipient]),
+          (error) => error.message === 'terms_acceptance_required');
+        assert.equal((await db.query('SELECT count(*)::int AS n FROM public.sim_friendships WHERE requested_by = $1', [B])).rows[0].n, 0);
+        const blocked = await db.query('SELECT public.sim_friend_block($1, $2) AS result', [B, recipient]);
+        assert.equal(blocked.rows[0].result.status, 'ok');
+        const unblocked = await db.query('SELECT public.sim_friend_remove($1, $2) AS result', [B, recipient]);
+        assert.equal(unblocked.rows[0].result.status, 'ok');
+        await asUser(A);
+      });
+      await check('an existing public driver records privately until renewed terms approval', async () => {
+        await asUser(B);
+        await db.query("SELECT public.accept_play_terms('2026-12-02')");
+        await db.exec('RESET ROLE');
+        await db.query("UPDATE public.sim_profiles SET visibility = 'public' WHERE user_id = $1", [B]);
+        const addLap = async (identity, time, sessionId) => (await db.query(`INSERT INTO public.sim_laps
+          (user_id, identity, game, track_name, car_name, lap_number, time_ms, valid, plausible, started_at,
+           sample_count, size_bytes, storage_path, session_id, social_publication_allowed)
+          VALUES ($1, $2, 'ac', 'Fixture Circuit', 'Fixture Car', 1, $3, true, true, now(), 10, 100, $2, $4, true)
+          RETURNING id, track_id, car_id, session_id, social_publication_allowed`, [B, identity, time, sessionId])).rows[0];
+        const existing = await addLap('existing', 90000, null);
+        await db.query("INSERT INTO public.sim_shares(token_hash, session_id, created_by) VALUES ('fixture', $1, $2)", [existing.session_id, B]);
+        // Simulate an existing publication when the account has yet to acknowledge the new terms.
+        await db.query('DELETE FROM public.play_terms_acceptances WHERE user_id = $1', [B]);
+        const next = await addLap('next', 80000, existing.session_id);
+        assert.equal(next.social_publication_allowed, false, 'explicit input cannot bypass the trigger');
+        const board = () => db.query("SELECT lap_id FROM public.sim_board_laps($1, $2, $3, 'public') ORDER BY time_ms",
+          [A, existing.track_id, existing.car_id]);
+        const coverage = () => db.query("SELECT public.sim_share_file_path('fixture', $1) AS path", [next.id]);
+        const shared = () => db.query("SELECT public.sim_share_view('fixture') AS view");
+        const catalog = () => db.query("SELECT public.sim_leaderboard_catalog($1, 'track', 'ac', $2) AS items", [A, existing.track_id]);
+        const handle = (await db.query('SELECT handle FROM public.sim_profiles WHERE user_id = $1', [B])).rows[0].handle;
+        const driver = () => db.query('SELECT public.sim_profile_page($1, $2) AS profile', [A, handle]);
+        assert.deepEqual((await board()).rows.map(row => row.lap_id), [existing.id]);
+        assert.equal((await catalog()).rows[0].items[0].lapCount, 1);
+        assert.equal((await driver()).rows[0].profile.bestLaps[0].lapId, existing.id);
+        assert.equal((await coverage()).rows[0].path, null);
+        assert.equal((await shared()).rows[0].view.session.lapCount, 1);
+
+        const privatized = await db.query("SELECT public.sim_set_profile($1, NULL, NULL, 'private') AS result", [B]);
+        assert.equal(privatized.rows[0].result.status, 'ok');
+        const privateProfile = (await db.query('SELECT handle, visibility FROM public.sim_profiles WHERE user_id = $1', [B])).rows[0];
+        assert.deepEqual(privateProfile, { handle, visibility: 'private' });
+
+        await asUser(B);
+        assert.equal((await db.query('SELECT id FROM public.sim_laps WHERE id = $1', [next.id])).rows[0].id, next.id);
+        await assert.rejects(db.query('UPDATE public.sim_laps SET social_publication_allowed = true WHERE id = $1', [next.id]), { code: '42501' });
+        await db.query("SELECT public.accept_play_terms('2026-12-02')");
+        await db.exec('RESET ROLE');
+        const makePublic = await db.query("SELECT public.sim_set_profile($1, NULL, NULL, 'public') AS result", [B]);
+        assert.equal(makePublic.rows[0].result.status, 'ok');
+        const recipient = (await db.query('SELECT handle FROM public.sim_profiles WHERE user_id = $1', [A])).rows[0].handle;
+        const friend = await db.query('SELECT public.sim_friend_request($1, $2) AS result', [B, recipient]);
+        assert.equal(friend.rows[0].result.status, 'pending');
+        assert.deepEqual((await board()).rows.map(row => row.lap_id), [next.id, existing.id]);
+        assert.equal((await catalog()).rows[0].items[0].lapCount, 2);
+        assert.equal((await driver()).rows[0].profile.bestLaps[0].lapId, next.id);
+        assert.equal((await coverage()).rows[0].path, 'next');
+        assert.equal((await shared()).rows[0].view.session.lapCount, 2);
+        const changed = await db.query("SELECT public.sim_set_profile($1, 'private_driver', 'Private driver', 'private') AS result", [B]);
+        assert.equal(changed.rows[0].result.status, 'ok');
+        await asUser(A);
+      });
       await db.query("INSERT INTO storage.objects(bucket_id,name) VALUES('session-csv',$1)",[`${A}/original.csv`]);
       await asUser(B);
       await check('B cannot list A trips, readings, flags, issues, chat, maintenance, photos or storage',async () => {

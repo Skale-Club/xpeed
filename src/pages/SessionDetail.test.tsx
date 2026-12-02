@@ -66,6 +66,7 @@ describe('SessionDetail', () => {
     expect(screen.getByText('30 min')).toBeInTheDocument();
     expect(screen.getByText('20 km')).toBeInTheDocument();
     expect(screen.getByText(/fuel trims were a bit lean/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Report summary' })).toBeInTheDocument();
 
     const problems = screen.getAllByTestId('trip-problem');
     expect(problems).toHaveLength(2);
@@ -77,6 +78,13 @@ describe('SessionDetail', () => {
     expect(screen.getByText('Download CSV')).toBeInTheDocument();
     // Re-evaluation and charts use the car's own rules, not the Prius defaults
     expect(db.getCarById).toHaveBeenCalledWith('car-1');
+  });
+
+  it('only offers to report a currently displayed AI summary', async () => {
+    db.getSession.mockResolvedValueOnce({ ...TRIP, summary: { ...TRIP.summary, analysis_outdated: true } });
+    renderTrip();
+    await screen.findByText('The summary below is from before the new check.');
+    expect(screen.queryByRole('button', { name: 'Report summary' })).not.toBeInTheDocument();
   });
 
   it('says so when the trip had no problems', async () => {
