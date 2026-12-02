@@ -85,6 +85,41 @@ jobs:
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           "$apksigner" verify "$apk"
 
+      - name: Install and verify Ubuntu FFmpeg
+        run: |
+          check_ffmpeg() {
+            command -v ffmpeg >/dev/null && ffmpeg -nostdin -v error \
+              -f lavfi -i color=s=320x128 -frames:v 1 \
+              -vf "drawtext=font='DejaVu Sans':text=Xpeed" \
+              -c:v libx264 -pix_fmt yuv420p -f null -
+          }
+          if check_ffmpeg; then
+            exit 0
+          fi
+
+          apt_log="$RUNNER_TEMP/xpeed-play-ffmpeg-apt.log"
+          apt_run() {
+            sudo -n timeout --kill-after=10s 120s apt-get \
+              -o Acquire::Retries=0 -o Acquire::http::Timeout=15 \
+              -o Acquire::https::Timeout=15 -o DPkg::Lock::Timeout=15 \
+              "$@" >"$apt_log" 2>&1
+          }
+          packages=(install -y --no-install-recommends ffmpeg fonts-dejavu-core)
+          echo "Installing FFmpeg from the Ubuntu runner's existing APT index."
+          if ! apt_run "${packages[@]}"; then
+            tail -n 12 "$apt_log" >&2
+            echo "Refreshing Ubuntu package indexes once."
+            if ! apt_run -o APT::Update::Error-Mode=any update; then
+              tail -n 20 "$apt_log" >&2
+              exit 1
+            fi
+            if ! apt_run "${packages[@]}"; then
+              tail -n 20 "$apt_log" >&2
+              exit 1
+            fi
+          fi
+          check_ffmpeg
+
       - name: Install official Android SDK image and the isolated BLE fixture
         run: |
           sudo chmod a+rw /dev/kvm
@@ -113,9 +148,6 @@ jobs:
             exit 1
           fi
           python -m pip install 'bumble[android]==0.0.236' 'uiautomator2==3.7.1'
-          sudo timeout --kill-after=10s 180s apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
-          sudo timeout --kill-after=10s 180s apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y -qq --no-install-recommends ffmpeg
-          command -v ffmpeg
           python -m unittest discover -s scripts/ops/android-play-demo -p 'test_*.py'
 
       - name: Boot the emulator and verify the bundled app installs
