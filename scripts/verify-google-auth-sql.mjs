@@ -72,13 +72,24 @@ try {
         await publish();
         await assert.rejects(db.query('SELECT id FROM public.play_content_reports'), { code: '42501' });
       });
-      await check('Companion can create a private driver before publication consent', async () => {
+      await check('Companion creates a private driver before consent, without publishing profile edits or friend requests', async () => {
         await db.exec('RESET ROLE');
         await db.query('SELECT public.sim_ensure_profile($1)', [B]);
         assert.equal((await db.query('SELECT visibility FROM public.sim_profiles WHERE user_id = $1', [B])).rows[0].visibility, 'private');
         await assert.rejects(db.query("UPDATE public.sim_profiles SET visibility = 'public' WHERE user_id = $1", [B]),
           (error) => error.message === 'terms_acceptance_required');
-        await db.query("UPDATE public.sim_profiles SET display_name = 'Private driver' WHERE user_id = $1", [B]);
+        const change = (handle, name) => db.query('SELECT public.sim_set_profile($1, $2, $3, NULL)', [B, handle, name]);
+        await assert.rejects(change('private_driver', null), (error) => error.message === 'terms_acceptance_required');
+        await assert.rejects(change(null, 'Private driver'), (error) => error.message === 'terms_acceptance_required');
+        await db.query('SELECT public.sim_ensure_profile($1)', [A]);
+        const recipient = (await db.query('SELECT handle FROM public.sim_profiles WHERE user_id = $1', [A])).rows[0].handle;
+        await assert.rejects(db.query('SELECT public.sim_friend_request($1, $2)', [B, recipient]),
+          (error) => error.message === 'terms_acceptance_required');
+        assert.equal((await db.query('SELECT count(*)::int AS n FROM public.sim_friendships WHERE requested_by = $1', [B])).rows[0].n, 0);
+        const blocked = await db.query('SELECT public.sim_friend_block($1, $2) AS result', [B, recipient]);
+        assert.equal(blocked.rows[0].result.status, 'ok');
+        const unblocked = await db.query('SELECT public.sim_friend_remove($1, $2) AS result', [B, recipient]);
+        assert.equal(unblocked.rows[0].result.status, 'ok');
         await asUser(A);
       });
       await check('an existing public driver records privately until renewed terms approval', async () => {
@@ -110,16 +121,28 @@ try {
         assert.equal((await coverage()).rows[0].path, null);
         assert.equal((await shared()).rows[0].view.session.lapCount, 1);
 
+        const privatized = await db.query("SELECT public.sim_set_profile($1, NULL, NULL, 'private') AS result", [B]);
+        assert.equal(privatized.rows[0].result.status, 'ok');
+        const privateProfile = (await db.query('SELECT handle, visibility FROM public.sim_profiles WHERE user_id = $1', [B])).rows[0];
+        assert.deepEqual(privateProfile, { handle, visibility: 'private' });
+
         await asUser(B);
         assert.equal((await db.query('SELECT id FROM public.sim_laps WHERE id = $1', [next.id])).rows[0].id, next.id);
         await assert.rejects(db.query('UPDATE public.sim_laps SET social_publication_allowed = true WHERE id = $1', [next.id]), { code: '42501' });
         await db.query("SELECT public.accept_play_terms('2026-12-02')");
         await db.exec('RESET ROLE');
+        const makePublic = await db.query("SELECT public.sim_set_profile($1, NULL, NULL, 'public') AS result", [B]);
+        assert.equal(makePublic.rows[0].result.status, 'ok');
+        const recipient = (await db.query('SELECT handle FROM public.sim_profiles WHERE user_id = $1', [A])).rows[0].handle;
+        const friend = await db.query('SELECT public.sim_friend_request($1, $2) AS result', [B, recipient]);
+        assert.equal(friend.rows[0].result.status, 'pending');
         assert.deepEqual((await board()).rows.map(row => row.lap_id), [next.id, existing.id]);
         assert.equal((await catalog()).rows[0].items[0].lapCount, 2);
         assert.equal((await driver()).rows[0].profile.bestLaps[0].lapId, next.id);
         assert.equal((await coverage()).rows[0].path, 'next');
         assert.equal((await shared()).rows[0].view.session.lapCount, 2);
+        const changed = await db.query("SELECT public.sim_set_profile($1, 'private_driver', 'Private driver', 'private') AS result", [B]);
+        assert.equal(changed.rows[0].result.status, 'ok');
         await asUser(A);
       });
       await db.query("INSERT INTO storage.objects(bucket_id,name) VALUES('session-csv',$1)",[`${A}/original.csv`]);

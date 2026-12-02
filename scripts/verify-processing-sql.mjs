@@ -72,13 +72,20 @@ try {
         await publish();
         await assert.rejects(db.query('SELECT id FROM public.play_content_reports'), { code: '42501' });
       });
-      await check('Companion can create a private driver before publication consent', async () => {
+      await check('Companion creates a private driver before consent, without publishing profile edits or friend requests', async () => {
         await db.exec('RESET ROLE');
         await db.query('SELECT public.sim_ensure_profile($1)', [B]);
         assert.equal((await db.query('SELECT visibility FROM public.sim_profiles WHERE user_id = $1', [B])).rows[0].visibility, 'private');
         await assert.rejects(db.query("UPDATE public.sim_profiles SET visibility = 'public' WHERE user_id = $1", [B]),
           (error) => error.message === 'terms_acceptance_required');
-        await db.query("UPDATE public.sim_profiles SET display_name = 'Private driver' WHERE user_id = $1", [B]);
+        const change = (handle, name) => db.query('SELECT public.sim_set_profile($1, $2, $3, NULL)', [B, handle, name]);
+        await assert.rejects(change('private_driver', null), (error) => error.message === 'terms_acceptance_required');
+        await assert.rejects(change(null, 'Private driver'), (error) => error.message === 'terms_acceptance_required');
+        await db.query('SELECT public.sim_ensure_profile($1)', [A]);
+        const recipient = (await db.query('SELECT handle FROM public.sim_profiles WHERE user_id = $1', [A])).rows[0].handle;
+        await assert.rejects(db.query('SELECT public.sim_friend_request($1, $2)', [B, recipient]),
+          (error) => error.message === 'terms_acceptance_required');
+        assert.equal((await db.query('SELECT count(*)::int AS n FROM public.sim_friendships WHERE requested_by = $1', [B])).rows[0].n, 0);
         await asUser(A);
       });
       await db.query("INSERT INTO storage.objects(bucket_id,name) VALUES('session-csv',$1)",[`${A}/original.csv`]);
