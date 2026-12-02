@@ -1,0 +1,318 @@
+"""Drive Xpeed and Android using UIAutomator's accessibility hierarchy on a CI AVD."""
+from contextlib import suppress
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from adapter import DEVICE_NAME
+
+ADB = ["adb", "-s", "emulator-5554"]
+APP = "club.skale.xpeed"
+SERVICE = f"{APP}/.TripService"
+REMOTE_VIDEO = "/sdcard/xpeed-play-demo.mp4"
+LABEL = "Android emulator · simulated Bluetooth adapter and telemetry"
+
+
+class DemoError(Exception):
+    pass
+
+
+def run(args, timeout=20, check=True):
+    try:
+        process = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        raise DemoError("A runner command timed out or could not execute.") from None
+    if check and process.returncode:
+        # Never interpolate arguments, stderr or raw UI hierarchies. During
+        # authentication they can contain the review code or phone number.
+        raise DemoError("A runner command failed.")
+    return process.stdout
+
+
+def adb(*args, **options):
+    return run([*ADB, *args], **options)
+
+
+def view():
+    try:
+        adb("shell", "uiautomator", "dump", "/sdcard/xpeed-play-ui.xml", timeout=8)
+        return ET.fromstring(adb("exec-out", "cat", "/sdcard/xpeed-play-ui.xml", timeout=5).decode())
+    except (DemoError, ET.ParseError, UnicodeError):
+        return None
+
+
+def locate(tree, labels=(), resource="", klass="", package=""):
+    if tree is None:
+        return None
+    for node in tree.iter("node"):
+        values = node.attrib
+        if values.get("enabled") == "false":
+            continue
+        if labels and not set(labels).intersection([values.get("text"), values.get("content-desc")]):
+            continue
+        if resource and not values.get("resource-id", "").endswith(resource):
+            continue
+        if klass and values.get("class") != klass:
+            continue
+        if package and values.get("package") != package:
+            continue
+        coords = [int(part) for part in re.findall(r"-?\d+", values.get("bounds", ""))]
+        if len(coords) == 4 and coords[2] > coords[0] and coords[3] > coords[1]:
+            return ((coords[0] + coords[2]) // 2, (coords[1] + coords[3]) // 2)
+    return None
+
+
+def wait(label, condition, seconds=25):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        value = condition()
+        if value:
+            return value
+        time.sleep(0.4)
+    raise DemoError(f"Timed out during {label}.")
+
+
+def find(*labels, resource="", klass="", package=""):
+    return locate(view(), labels, resource=resource, klass=klass, package=package)
+
+
+def tap_at(point):
+    adb("shell", "input", "tap", *map(str, point))
+
+
+def tap(stage, *labels, resource="", klass="", seconds=25):
+    tap_at(wait(stage, lambda: find(*labels, resource=resource, klass=klass), seconds))
+
+
+def type_text(value):
+    adb("shell", "input", "text", value)
+
+
+def authenticate():
+    phone = os.environ.pop("XPEED_PLAY_REVIEW_PHONE", "")
+    code = os.environ.pop("XPEED_PLAY_REVIEW_CODE", "")
+    # Reserve this runner for the approved +1 North American fictional numbers.
+    if not re.fullmatch(r"\+1[2-9]\d{2}55501\d{2}", phone) or not re.fullmatch(r"\d{6}", code):
+        raise DemoError("Missing fictional phone-review configuration.")
+    adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+    tap("native sign-in phone field", klass="android.widget.EditText", seconds=35)
+    type_text(phone[2:])
+    # Hide the keyboard without navigating out of the sign-in form.
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap("Google phone sign-in consent", "I agree to send my phone number to Google for these purposes.")
+    tap("sending a normal phone challenge", "Send code")
+
+    def code_field():
+        tree = view()
+        if not locate(tree, ("Enter the code",), package=APP):
+            return None
+        return locate(tree, klass="android.widget.EditText", package=APP)
+
+    tap_at(wait("native Firebase verification code form", code_field, 60))
+    type_text(code)
+
+    def signed_in():
+        tree = view()
+
+        if locate(tree, ("Set up connection", "More", "Home", "Live", "Connect to the car"), package=APP):
+            return True
+        return False
+
+    wait("normal native sign-in and opening Real mode", signed_in, 50)
+    # Clear IME/system logs before recording. Never upload logcat or UI dumps.
+    adb("logcat", "-c")
+    adb("shell", "rm", "-f", "/sdcard/xpeed-play-ui.xml")
+
+
+def open_live():
+    if find("Connect to the car"):
+        return
+    if real := find("Real", "Real car"):
+        tap_at(real)
+        time.sleep(1)
+    if setup := find("Set up connection"):
+        tap_at(setup)
+    elif more := find("More"):
+        tap_at(more)
+        tap("Live navigation from the mobile menu", "Live")
+    else:
+        tap("Live navigation", "Live")
+    wait("Live page", lambda: find("Connect to the car"))
+
+
+def service_running():
+    services = adb("shell", "dumpsys", "activity", "services", APP).decode(errors="replace")
+    return SERVICE in services and re.search(r"\bisForeground=true foregroundId=7001\b", services) is not None
+
+
+def notification_present():
+    # Only the active NotificationRecord, excluding archived history.
+    keys = adb("shell", "cmd", "notification", "list").decode(errors="replace")
+    return any(re.fullmatch(r"\d+\|" + re.escape(APP) + r"\|7001\|[^|]*\|\d+", row.strip())
+               for row in keys.splitlines())
+
+
+def read_counts(folder):
+    try:
+        return json.loads((folder / "adapter.json").read_text(encoding="utf8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def stop_capture(recorder):
+    # Only the isolated AVD's screenrecord process, with SIGINT so MP4 metadata is finalized.
+    adb("shell", 'p="$(pidof screenrecord)"; if [ -n "$p" ]; then kill -INT "$p"; fi', check=False)
+    try:
+        recorder.wait(timeout=12)
+    except subprocess.TimeoutExpired:
+        recorder.terminate()
+        raise DemoError("The emulator recording did not finalize.") from None
+
+
+def capture(folder):
+    adapter = subprocess.Popen(
+        [sys.executable, str(Path(__file__).with_name("adapter.py")), str(folder)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    recorder = None
+    try:
+        wait("Netsim GATT advertising", lambda: (folder / "adapter.ready").is_file(), 15)
+        open_live()
+        adb("shell", "settings", "put", "system", "show_touches", "1")
+        recorder = subprocess.Popen([*ADB, "shell", "screenrecord", "--time-limit", "165", REMOTE_VIDEO],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(1)
+        tap("Connect action", "Connect to the car")
+        deadline = time.monotonic() + 24
+        while time.monotonic() < deadline:
+            tree = view()
+            if find_ble := locate(tree, ("Find Bluetooth LE adapter",)):
+                tap_at(find_ble)
+                break
+            if allowed := locate(tree, resource="permission_allow_button"):
+                tap_at(allowed)
+            elif enable := locate(tree, ("Allow", "Turn on")):
+                tap_at(enable)
+            elif locate(tree, (DEVICE_NAME,)):
+                break
+            time.sleep(0.5)
+        tap("real BLE chooser result", DEVICE_NAME, seconds=23)
+
+        # Give Android's notification-permission dialog a chance to settle.
+        deadline = time.monotonic() + 19
+        while time.monotonic() < deadline:
+            if allowed := find(resource="permission_allow_button"):
+                tap_at(allowed)
+            if service_running() and notification_present():
+                break
+            time.sleep(0.4)
+        else:
+            raise DemoError("Real connected-device foreground service and ongoing notification were not observed.")
+
+        wait("adapter connected with ignition off", lambda: find(
+            "Adapter connected — waiting for the car", "Waiting for the car"))
+        time.sleep(2)
+        (folder / "ignition-on").touch()
+
+        def receiving_obd():
+            state = read_counts(folder)
+            return state.get("stationary_rpm_reads", 0) >= 2 and state.get("stationary_speed_reads", 0) >= 2
+
+        wait("continuous OBD polling over the BLE stack", receiving_obd, 28)
+        wait("live Disconnect control", lambda: find("Disconnect"))
+        time.sleep(2)
+        time_before = read_counts(folder).get("stationary_rpm_reads", 0)
+        adb("shell", "input", "keyevent", "KEYCODE_HOME")
+        adb("shell", "cmd", "statusbar", "expand-notifications")
+        # Distinguish the real notification from words within the app WebView.
+        wait("Xpeed ongoing notification visible in Android's shade", lambda: find(
+            "Car connected", "Waiting for the car to start", "Open Xpeed", package="com.android.systemui"))
+        wait("background BLE polling", lambda: read_counts(folder).get("stationary_rpm_reads", 0) > time_before, 12)
+        if not (service_running() and notification_present()):
+            raise DemoError("Xpeed service did not remain active in the background.")
+        time.sleep(2)
+        shade = find("Open Xpeed", "Car connected", "Waiting for the car to start", package="com.android.systemui")
+        if not shade:
+            raise DemoError("The tap action in Xpeed's ongoing notification is unavailable.")
+        tap_at(shade)
+
+        tap("app Disconnect action", "Disconnect")
+        wait("confirmation dialog", lambda: find("Disconnect the adapter?"))
+        tap("confirm disconnect", "Disconnect")
+        wait("closed GATT session and removed ongoing notification",
+             lambda: read_counts(folder).get("gatt_link_open") is False
+             and not service_running() and not notification_present())
+        wait("returned to the idle Live screen", lambda: find("Connect to the car"))
+        adb("shell", "cmd", "statusbar", "expand-notifications")
+        time.sleep(3)
+        if notification_present() or service_running():
+            raise DemoError("Xpeed service or notification returned after disconnect.")
+        if recorder.poll() is not None:
+            raise DemoError("The emulator timed out before all video steps were verified.")
+
+        stop_capture(recorder)
+        recorder = None
+        source = folder / "raw.mp4"
+        adb("pull", REMOTE_VIDEO, str(source), timeout=30)
+        return source, {
+            "label": LABEL,
+            "commit": os.environ.get("GITHUB_SHA"),
+            "physical_obd_hardware": False,
+            "native_phone_sign_in": True,
+            "real_ble_picker_and_gatt_transfer": True,
+            "ignition_wait_to_live": True,
+            "foreground_service_and_notification_while_app_backgrounded": True,
+            "telemetry_continued_while_app_backgrounded": True,
+            "disconnect_confirmed_and_service_notification_removed": True,
+            "simulated_vehicle_stationary": True,
+            "fixture_counts": read_counts(folder),
+        }
+    finally:
+        if recorder:
+            stop_capture(recorder)
+        adapter.terminate()
+        try:
+            adapter.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            adapter.kill()
+        adb("shell", "rm", "-f", REMOTE_VIDEO, "/sdcard/xpeed-play-ui.xml", check=False)
+
+
+def main():
+    root = Path(os.environ["RUNNER_TEMP"])
+    working = root / "xpeed-play-demo-private"
+    working.mkdir()
+    evidence = root / "xpeed-play-demo-evidence"
+    evidence.mkdir()
+    authenticate()
+    print("Native reviewer sign-in completed. Starting the isolated demo.", flush=True)
+    source, assertions = capture(working)
+    label = working / "label.txt"
+    label.write_text(LABEL, encoding="utf8")
+    video = evidence / "xpeed-connected-device-demo.mp4"
+    filtergraph = ("pad=iw:ih+64:0:0:color=0x15171a,"
+                   f"drawtext=font='DejaVu Sans':textfile={label}:fontcolor=white:"
+                   "fontsize=31:x=(w-text_w)/2:y=h-47")
+    run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(source), "-vf", filtergraph,
+         "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(video)], timeout=120)
+    if video.stat().st_size < 100_000:
+        raise DemoError("The verified video is unexpectedly small.")
+    (evidence / "assertions.json").write_text(json.dumps(assertions, indent=2) + "\n", encoding="utf8")
+    print("Verified connected-device foreground service demo.", flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except DemoError as error:
+        print(f"Demo stopped: {error}", file=sys.stderr)
+        sys.exit(1)
+    except Exception:
+        # Tracebacks can contain test inputs. Fail closed and keep logs private.
+        print("Demo stopped unexpectedly. No capture will be published.", file=sys.stderr)
+        sys.exit(1)

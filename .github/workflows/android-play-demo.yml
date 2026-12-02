@@ -1,0 +1,103 @@
+name: Android Play foreground service demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      capture:
+        description: Run the emulator demo with the authorized fictional review account
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-play-foreground-service-demo
+  cancel-in-progress: false
+
+jobs:
+  demo:
+    if: inputs.capture && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build the bundled release app
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_SUPABASE_PROJECT_ID: ${{ secrets.VITE_SUPABASE_PROJECT_ID }}
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          VITE_DATA_API: "true"
+          VITE_ENABLE_VIRTUAL: "true"
+          SOURCE_COMMIT: ${{ github.sha }}
+        run: |
+          npm ci
+          npm run build:web
+          node scripts/prepare-android-google.mjs
+          npx --no-install cap sync android
+
+      - name: Assemble and verify the signed release APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          umask 077
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/xpeed-play-demo.p12"
+          trap 'rm -f "$ANDROID_KEYSTORE_PATH" android/app/google-services.json' EXIT
+          test -n "$KEYSTORE_BASE64"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE_PATH"
+          unset KEYSTORE_BASE64
+          (cd android && ./gradlew --no-daemon assembleRelease)
+          apk="$RUNNER_TEMP/xpeed-play-demo.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$apksigner" verify "$apk"
+
+      - name: Install official Android SDK image and the isolated BLE fixture
+        run: |
+          sudo chmod a+rw /dev/kvm
+          sdkmanager "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+          printf 'no\n' | avdmanager create avd --name xpeed_play_demo \
+            --package "system-images;android-35;google_apis;x86_64" --device pixel_6
+          python -m pip install 'bumble[android]==0.0.236'
+          command -v ffmpeg
+          python -m unittest discover -s scripts/ops/android-play-demo -p 'test_*.py'
+
+      - name: Boot the emulator and verify the bundled app installs
+        run: bash scripts/ops/android-play-demo/boot.sh
+
+      - name: Sign in normally, capture and verify Android service behavior
+        env:
+          XPEED_PLAY_REVIEW_PHONE: ${{ vars.XPEED_PLAY_REVIEW_PHONE }}
+          XPEED_PLAY_REVIEW_CODE: ${{ secrets.XPEED_PLAY_REVIEW_CODE }}
+        run: python scripts/ops/android-play-demo/capture.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xpeed-play-foreground-service-demo
+          path: |
+            ${{ runner.temp }}/xpeed-play-demo-evidence/xpeed-connected-device-demo.mp4
+            ${{ runner.temp }}/xpeed-play-demo-evidence/assertions.json
+          if-no-files-found: error
+          retention-days: 7
