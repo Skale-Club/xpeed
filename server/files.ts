@@ -3,7 +3,7 @@
 // swapped for S3/R2 without touching the routes.
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { constants } from 'node:fs';
-import { link, mkdir, open, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
+import { link, mkdir, open, readdir, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 /** Who may use a bucket from a browser. `server` buckets are only reachable by the server itself. */
@@ -74,8 +74,8 @@ export interface FileStore {
   remove(bucket: string, paths: string[]): Promise<void>;
   /** Direct children of `prefix`, files and folders, like Supabase's list(). */
   list(bucket: string, prefix: string, options?: { limit?: number; offset?: number; search?: string }): Promise<ListedFile[]>;
-  /** Every object of the bucket under `prefix`, at any depth (`path` is relative to the bucket), in name order. Hidden names (starting with a dot) are skipped. */
-  listAll(bucket: string, prefix?: string): AsyncIterable<{ path: string; size: number }>;
+  /** Every object of the bucket under `prefix`, at any depth (`path` is relative to the bucket), in name order. Hidden names (starting with a dot) are skipped by default. */
+  listAll(bucket: string, prefix?: string, options?: { includeHidden?: boolean }): AsyncIterable<{ path: string; size: number }>;
   /** Writes and deletes a tiny object: proves the storage is reachable and writable with the credentials in use. */
   probe(): Promise<boolean>;
 }
@@ -161,9 +161,19 @@ export class DiskStore implements FileStore {
     }
   }
 
-  async *listAll(bucket: string, prefix = ''): AsyncGenerator<{ path: string; size: number }> {
+  async *listAll(bucket: string, prefix = '', { includeHidden = false } = {}): AsyncGenerator<{ path: string; size: number }> {
     const folder = resolve(this.root, checkBucket(bucket));
     const start = prefix ? this.locate(bucket, prefix) : folder;
+    // Reject symlinked folders, including a symlink planted at the account prefix.
+    // A symlink of any type inside that prefix needs operator review.
+    if (includeHidden) {
+      let resolved: string;
+      try { resolved = await realpath(start); } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+        throw error;
+      }
+      if (resolve(resolved) !== start) throw new FileError(400, 'linked_storage_directory');
+    }
     const walk = async function* (directory: string, relativePath: string): AsyncGenerator<{ path: string; size: number }> {
       let entries: import('node:fs').Dirent[];
       try { entries = await readdir(directory, { withFileTypes: true }); } catch (error) {
@@ -172,7 +182,8 @@ export class DiskStore implements FileStore {
       }
       entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
       for (const entry of entries) {
-        if (entry.name.startsWith('.')) continue;
+        if (!includeHidden && entry.name.startsWith('.')) continue;
+        if (includeHidden && entry.isSymbolicLink()) throw new FileError(400, 'linked_storage_entry');
         const next = relativePath ? `${relativePath}/${entry.name}` : entry.name;
         if (entry.isDirectory()) yield* walk(join(directory, entry.name), next);
         else if (entry.isFile()) yield { path: next, size: (await stat(join(directory, entry.name))).size };
