@@ -15,6 +15,7 @@ import { HandleGate } from "@/components/social/HandleGate";
 import { NAV } from "@/lib/mode-nav";
 import { ObdScannerProvider } from "@/contexts/ObdScannerContext";
 import PrivateRoute from "@/components/PrivateRoute";
+import { TermsAcceptance } from '@/components/legal/TermsAcceptance';
 import { PageLoader } from "@/components/PageLoader";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { PageRefreshProvider, usePageRefresh } from '@/contexts/PageRefreshContext';
@@ -87,6 +88,7 @@ const AuthenticatedLayout = () => {
  const { user } = useAuth();
  return (
   <PrivateRoute>
+    <TermsAcceptance />
     <CarsProvider key={user?.id}>
       <ObdScannerProvider>
         <VehicleNotificationsProvider><RealCarObservers /><PageRefreshProvider><ProtectedScreen /></PageRefreshProvider></VehicleNotificationsProvider>
