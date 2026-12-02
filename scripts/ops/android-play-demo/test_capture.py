@@ -53,7 +53,7 @@ class NavigationTests(unittest.TestCase):
     def test_existing_car_onboarding_uses_settings_instead_of_car_questions(self):
         visible = iter([(1, 1), (1, 1), None, (1, 1), (1, 1)])
         with (
-            patch.object(capture, "find", side_effect=lambda *labels: None if labels == ("I accept the Terms of Use",) else next(visible)),
+            patch.object(capture, "find", side_effect=lambda *labels: next(visible)),
             patch.object(capture, "wait"),
             patch.object(capture, "tap") as tap,
             patch.object(capture, "tap_at"),
@@ -65,8 +65,17 @@ class NavigationTests(unittest.TestCase):
         self.assertEqual(targets, ["Get started", "Racing games", "Continue", "Go to Virtual", "More", "Settings", "Real"])
         self.assertEqual(toggle.call_args_list, [call("Real car", True), call("Record trips automatically", False)])
 
-    def test_terms_gate_stops_without_accepting(self):
-        with patch.object(capture, "find", return_value=(1, 1)), patch.object(capture, "tap") as tap:
-            with self.assertRaisesRegex(capture.DemoError, "Prepare current terms acceptance"):
-                capture.open_live()
+    def test_terms_banner_does_not_stop_navigation_or_trigger_acceptance(self):
+        visible = {"Trip recording": (10, 10), "Set up connection": (20, 30), "I accept the Terms of Use": (50, 50)}
+        with (
+            patch.object(capture, "find", side_effect=lambda *labels: visible.get(labels[0])) as find,
+            patch.object(capture, "ensure_switch") as toggle,
+            patch.object(capture, "wait"),
+            patch.object(capture, "tap_at") as tap_at,
+            patch.object(capture, "tap") as tap,
+        ):
+            capture.open_live()
+        self.assertNotIn(call("I accept the Terms of Use"), find.call_args_list)
         tap.assert_not_called()
+        tap_at.assert_called_once_with((20, 30))
+        toggle.assert_called_once_with("Record trips automatically", False)

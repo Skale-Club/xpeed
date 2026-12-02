@@ -137,7 +137,7 @@ def authenticate():
         # Do not request the UI hierarchy while the code form can still be visible.
         return any(ui(packageName=APP, text=label).exists
                    for label in ("Welcome to Xpeed", "Set up connection", "More", "Home", "Live",
-                                 "Connect to the car", "I accept the Terms of Use"))
+                                 "Connect to the car"))
 
     wait("normal native sign-in", signed_in, 50)
     # Clear IME/system logs before recording. Never upload logcat or UI dumps.
@@ -161,9 +161,6 @@ def ensure_switch(label, enabled):
 
 
 def open_live():
-    if find("I accept the Terms of Use"):
-        raise DemoError("Prepare current terms acceptance for the designated review account before capturing.")
-
     # The Real-car path in the wizard unconditionally creates a vehicle. Finish
     # Racing games first, then turn Real on in Settings, preserving the existing car.
     if find("Welcome to Xpeed"):
