@@ -135,6 +135,10 @@ CHROME_SCREEN_MARKERS = {
     "by_continuing": r"\bBy continuing\b",
     "verification": r"\b(?:verification|verify (?:that|you|your))\b",
     "captcha": r"\b(?:reCAPTCHA|CAPTCHA|not a robot)\b",
+    "captcha_checkbox_prompt": r"\bI[’']m not a robot\b",
+    "captcha_image_prompt": r"\bSelect all (?:images|squares)\b",
+    "captcha_verify_action": r"^Verify$",
+    "captcha_try_again": r"^Try again$",
     "missing_initial_state": r"\bMissing initial state\b",
     "return_to_app": r"\b(?:Return to (?:the )?app|Back to (?:the )?app)\b",
     "open_app": r"\b(?:Open (?:the )?app|Open (?:in )?Xpeed)\b",
@@ -260,10 +264,12 @@ def authenticate():
             return locate(tree, klass="android.widget.EditText", package=APP)
         if chrome_first_run_approved and not chrome_first_run_completed:
             chrome_first_run_completed = continue_chrome_first_run(tree, chrome_first_run_approved)
+            if chrome_first_run_completed:
+                print("Approved anonymous Chrome first-run completed; waiting for normal Firebase verification.", flush=True)
         return None
 
     try:
-        code_point = wait("native Firebase verification code form", code_field, 60)
+        code_point = wait("native Firebase verification code form", code_field, 150)
     except DemoError:
         diagnose_phone_timeout()
         raise

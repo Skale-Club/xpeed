@@ -169,6 +169,23 @@ class AdapterStartupTests(unittest.TestCase):
             self.assertEqual(spawn.call_args.kwargs["env"]["LD_LIBRARY_PATH"], os.environ["LD_LIBRARY_PATH"])
 
 class PhoneDiagnosticTests(unittest.TestCase):
+    def test_captcha_footer_is_distinct_from_an_interactive_challenge(self):
+        footer = ET.fromstring('<hierarchy><node package="com.android.chrome" text="Protected by reCAPTCHA"/></hierarchy>')
+        self.assertEqual(capture.chrome_screen_markers(footer), ["captcha"])
+        challenge = ET.fromstring('''<hierarchy>
+            <node package="com.android.chrome" text="I'm not a robot"/>
+            <node package="com.android.chrome" text="Select all images with traffic lights"/>
+            <node package="com.android.chrome" text="Verify"/>
+            <node package="other.app" text="Try again"/>
+            <node package="com.android.chrome" text="123456 private-token"/>
+        </hierarchy>''')
+        markers = capture.chrome_screen_markers(challenge)
+        self.assertIn("captcha_checkbox_prompt", markers)
+        self.assertIn("captcha_image_prompt", markers)
+        self.assertIn("captcha_verify_action", markers)
+        self.assertNotIn("captcha_try_again", markers)
+        self.assertNotIn("123456", str(markers))
+
     def test_timeout_emits_only_known_categories_and_flags(self):
         fixture = ET.fromstring("""
             <hierarchy>
