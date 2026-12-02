@@ -123,6 +123,34 @@ FIREBASE_ERRORS = (
 )
 
 
+CHROME_SCREEN_MARKERS = {
+    "welcome_to_chrome": r"\bWelcome to Chrome\b",
+    "make_chrome_your_own": r"\bMake Chrome your own\b",
+    "use_without_account": r"\bUse without an account\b",
+    "accept_and_continue": r"\bAccept (?:&|and) continue\b",
+    "continue_without_account": r"\bContinue without an account\b",
+    "no_thanks": r"\bNo thanks\b",
+    "not_now": r"\bNot now\b",
+    "terms": r"\bTerms of (?:Service|Use)\b",
+    "by_continuing": r"\bBy continuing\b",
+    "verification": r"\b(?:verification|verify (?:that|you|your))\b",
+    "captcha": r"\b(?:reCAPTCHA|CAPTCHA|not a robot)\b",
+    "missing_initial_state": r"\bMissing initial state\b",
+    "return_to_app": r"\b(?:Return to (?:the )?app|Back to (?:the )?app)\b",
+    "open_app": r"\b(?:Open (?:the )?app|Open (?:in )?Xpeed)\b",
+}
+
+
+def chrome_screen_markers(tree):
+    if tree is None:
+        return []
+    # Access only known Chrome marker categories. Never export the text itself.
+    values = [node.get(field, "") for node in tree.iter("node") if node.get("package") == "com.android.chrome"
+              for field in ("text", "content-desc")]
+    return [marker for marker, pattern in CHROME_SCREEN_MARKERS.items()
+            if any(re.search(pattern, value, re.IGNORECASE) for value in values)]
+
+
 def summarize_phone_timeout(tree, activities, logs):
     label_visible = bool(locate(tree, ("Enter the code",), package=APP))
     edit_visible = label_visible and bool(locate(tree, klass="android.widget.EditText", package=APP))
@@ -141,6 +169,7 @@ def summarize_phone_timeout(tree, activities, logs):
         "code_form_edit_text": edit_visible,
         "phone_error_labels": ui_errors,
         "chrome_foreground": any(re.search(r"(?<![\w.])com\.android\.chrome/", line) for line in focused),
+        "chrome_screen_markers": chrome_screen_markers(tree),
         "firebase_recaptcha_foreground": any(
             re.search(r"/com\.google\.firebase\.auth\.internal\.RecaptchaActivity(?=[\s}])", line)
             for line in focused

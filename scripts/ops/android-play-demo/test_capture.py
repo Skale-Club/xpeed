@@ -141,6 +141,9 @@ class PhoneDiagnosticTests(unittest.TestCase):
               <node package="club.skale.xpeed" text="Enter the code" bounds="[0,0][100,100]"/>
               <node package="club.skale.xpeed" text="Wait 42s before asking for another code." bounds="[0,100][100,200]"/>
               <node package="club.skale.xpeed" text="123456 +12025550199 https://example.test/secret" bounds="[0,200][100,300]"/>
+              <node package="com.android.chrome" text="Welcome to Chrome. By continuing you accept the Terms of Service. https://example.test/secret"/>
+              <node package="com.android.chrome" content-desc="Use without an account"/>
+              <node package="club.skale.xpeed" text="Missing initial state"/>
             </hierarchy>
         """)
         activities = "topResumedActivity=ActivityRecord{42 u0 com.android.chrome/.CustomTabActivity secret}"
@@ -157,6 +160,7 @@ class PhoneDiagnosticTests(unittest.TestCase):
         self.assertEqual(json.loads(payload)["native_phone_timeout"], {
             "code_form_label": True, "code_form_edit_text": False, "phone_error_labels": ["wait"],
             "chrome_foreground": True, "firebase_recaptcha_foreground": False,
+            "chrome_screen_markers": ["welcome_to_chrome", "use_without_account", "terms", "by_continuing"],
             "firebase_codes": ["ERROR_MISSING_CLIENT_IDENTIFIER"],
         })
         for value in ("123456", "+12025550199", "https://", "private", "secret", "42s"):
