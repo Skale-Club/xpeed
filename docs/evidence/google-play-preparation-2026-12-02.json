@@ -1,5 +1,5 @@
 {
-  "observedAt": "2026-12-02T07:50:56.902Z",
+  "observedAt": "2026-12-02T08:35:00Z",
   "status": "preparation; Play app not created or submitted",
   "applicationSourceSha": "849b40a9c038dc8fa83d5410a25ebb64dbf039f3",
   "package": "club.skale.xpeed",
@@ -118,13 +118,20 @@
     "nativeScreenshotsVerified": false,
     "dataSafetyTypes": 16,
     "consolePackageAvailabilityVerified": true,
-    "consoleLegalAcceptancePending": true
+    "consoleLegalAcceptancePending": true,
+    "pendingLegalConfirmations": [
+      "Google Play program policies and US export declarations",
+      "IARC Terms of Use for Xpeed",
+      "Google and Chrome terms for anonymous first-run in ephemeral Android CI emulator"
+    ],
+    "playAppCreated": false,
+    "submitted": false
   },
   "nativeDemo": {
-    "runId": 46835825023,
-    "toolingSourceSha": "83f7a3dbf14cb352dd31a179d039da0a6cd3c97e",
+    "runId": 46840693740,
+    "toolingSourceSha": "80c7fb030c4ee03a7d5450bd4051727da68c6745",
     "applicationInputsComparedToProduction": true,
-    "status": "running; no native success claimed",
+    "status": "failed before verification-code form; Chrome first-run terms require explicit acceptance; no native success claimed",
     "adapter": "simulated ELM327 over the Android Bluetooth stack",
     "priorAttempts": [
       {
@@ -142,8 +149,44 @@
       {
         "runId": 46834633010,
         "result": "emulator exited before authentication; current boot uses supported renderer and bounded diagnostics"
+      },
+      {
+        "runId": 46835825023,
+        "result": "failed before authentication: AVD home mismatch"
+      },
+      {
+        "runId": 46837519354,
+        "result": "boot and APK install passed; timed out awaiting native verification-code form"
+      },
+      {
+        "runId": 46839360361,
+        "result": "diagnostic identified Chrome in foreground before verification-code form"
       }
-    ]
+    ],
+    "emulatorBooted": true,
+    "signedApkInstalled": true,
+    "videoVerified": false,
+    "nativeScreenshotsVerified": false,
+    "safeDiagnostic": {
+      "codeFormLabel": false,
+      "codeFormEditText": false,
+      "phoneErrorLabels": [],
+      "chromeForeground": true,
+      "chromeScreenMarkers": [
+        "welcome_to_chrome",
+        "use_without_account",
+        "terms",
+        "by_continuing"
+      ],
+      "firebaseRecaptchaForeground": false,
+      "firebaseCodes": []
+    }
   },
-  "journal": "https://app.notion.com/p/42ab7a6861218114af6bc453ca89930a"
+  "journal": "https://app.notion.com/p/42ab7a6861218114af6bc453ca89930a",
+  "integrationState": {
+    "productionAndMain": "849b40a9c038dc8fa83d5410a25ebb64dbf039f3",
+    "nativeToolingDev": "80c7fb030c4ee03a7d5450bd4051727da68c6745",
+    "applicationInputsMatchProduction": true,
+    "helperChangesNotDeployed": true
+  }
 }
