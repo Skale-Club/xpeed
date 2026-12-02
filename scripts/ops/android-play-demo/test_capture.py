@@ -48,3 +48,25 @@ class SignInTests(unittest.TestCase):
             with self.assertRaisesRegex(capture.DemoError, "^Native sign-in input could not be set.$") as error:
                 capture.set_focused_sign_in_text("123456")
         self.assertTrue(error.exception.__suppress_context__)
+
+class NavigationTests(unittest.TestCase):
+    def test_existing_car_onboarding_uses_settings_instead_of_car_questions(self):
+        visible = iter([(1, 1), (1, 1), None, (1, 1), (1, 1)])
+        with (
+            patch.object(capture, "find", side_effect=lambda *labels: None if labels == ("I accept the Terms of Use",) else next(visible)),
+            patch.object(capture, "wait"),
+            patch.object(capture, "tap") as tap,
+            patch.object(capture, "tap_at"),
+            patch.object(capture, "ensure_switch") as toggle,
+            patch.object(capture, "adb"),
+        ):
+            capture.open_live()
+        targets = [record.args[1] for record in tap.call_args_list]
+        self.assertEqual(targets, ["Get started", "Racing games", "Continue", "Go to Virtual", "More", "Settings", "Real"])
+        self.assertEqual(toggle.call_args_list, [call("Real car", True), call("Record trips automatically", False)])
+
+    def test_terms_gate_stops_without_accepting(self):
+        with patch.object(capture, "find", return_value=(1, 1)), patch.object(capture, "tap") as tap:
+            with self.assertRaisesRegex(capture.DemoError, "Prepare current terms acceptance"):
+                capture.open_live()
+        tap.assert_not_called()

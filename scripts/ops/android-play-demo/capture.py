@@ -136,19 +136,58 @@ def authenticate():
     def signed_in():
         # Do not request the UI hierarchy while the code form can still be visible.
         return any(ui(packageName=APP, text=label).exists
-                   for label in ("Set up connection", "More", "Home", "Live", "Connect to the car"))
+                   for label in ("Welcome to Xpeed", "Set up connection", "More", "Home", "Live",
+                                 "Connect to the car", "I accept the Terms of Use"))
 
-    wait("normal native sign-in and opening Real mode", signed_in, 50)
+    wait("normal native sign-in", signed_in, 50)
     # Clear IME/system logs before recording. Never upload logcat or UI dumps.
     adb("logcat", "-c")
 
 
+def scroll_down():
+    adb("shell", "input", "swipe", "540", "1440", "540", "670", "450")
+
+
+def ensure_switch(label, enabled):
+    control = ui(packageName=APP, description=label, checkable=True)
+    for _ in range(7):
+        if control.exists:
+            if control.info.get("checked") is not enabled:
+                control.click()
+            wait(label + " switch state", lambda: control.info.get("checked") is enabled)
+            return
+        scroll_down()
+    raise DemoError(f"Could not locate the {label} switch.")
+
+
 def open_live():
-    if find("Connect to the car"):
-        return
-    if real := find("Real", "Real car"):
+    if find("I accept the Terms of Use"):
+        raise DemoError("Prepare current terms acceptance for the designated review account before capturing.")
+
+    # The Real-car path in the wizard unconditionally creates a vehicle. Finish
+    # Racing games first, then turn Real on in Settings, preserving the existing car.
+    if find("Welcome to Xpeed"):
+        tap("welcome onboarding", "Get started")
+        wait("onboarding mode choice", lambda: find("What do you want to use Xpeed for?"))
+        tap("Racing games onboarding path", "Racing games")
+        tap("onboarding mode continuation", "Continue")
+        tap("finish onboarding without adding a car", "Go to Virtual")
+        wait("Virtual navigation", lambda: find("Overview"))
+
+    if find("Overview") and not find("Home", "Real"):
+        tap("open Virtual mobile navigation", "More")
+        tap("open mode settings", "Settings")
+        ensure_switch("Real car", True)
+        # Settings might be scrolled past the Real | Virtual tabs.
+        adb("shell", "input", "swipe", "540", "540", "540", "1570", "450")
+        adb("shell", "input", "swipe", "540", "540", "540", "1570", "450")
+        tap("switch to Real", "Real")
+    elif real := find("Real"):
         tap_at(real)
-        time.sleep(1)
+
+    if not find("Trip recording"):
+        tap("open the Real Home screen", "Home")
+    ensure_switch("Record trips automatically", False)
     if setup := find("Set up connection"):
         tap_at(setup)
     elif more := find("More"):
