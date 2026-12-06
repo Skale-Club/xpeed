@@ -53,28 +53,24 @@ function SignInPanel({ nextPath }: { nextPath: string }) {
   return (
       <div className="min-w-0 space-y-5">
         {authError && <Alert variant="destructive"><AlertDescription>{t('auth.unavailable')}</AlertDescription></Alert>}
+        {/* Google first: one tap on Android. The phone path, and its Google
+            disclosure, stay below and only grow once a number is typed. */}
+        {googleError && (
+          <Alert variant="destructive">
+            <AlertDescription>{googleError}</AlertDescription>
+          </Alert>
+        )}
+        {isNativeApp() ? <Button type="button" variant="outline" size="lg" className="w-full" onClick={() => void google()} disabled={googleLoading} data-testid="button-google">
+          {googleLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <span className="mr-2"><GoogleIcon /></span>}
+          {t('landing.google', 'Continue with Google')}
+        </Button> : <GoogleIdentityButton onSignedIn={done} />}
+
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <span className="h-px flex-1 bg-border" />
+          {t('landing.orPhone', 'or with your phone')}
+          <span className="h-px flex-1 bg-border" />
+        </div>
         <PhoneSignIn onSignedIn={done} />
-
-        <>
-            <div className="flex items-center gap-3 text-xs text-muted-foreground">
-              <span className="h-px flex-1 bg-border" />
-              {t('landing.or', 'or')}
-              <span className="h-px flex-1 bg-border" />
-            </div>
-            {googleError && (
-              <Alert variant="destructive">
-                <AlertDescription>{googleError}</AlertDescription>
-              </Alert>
-            )}
-            {isNativeApp() ? <Button type="button" variant="outline" size="lg" className="w-full" onClick={() => void google()} disabled={googleLoading} data-testid="button-google">
-              {googleLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <span className="mr-2"><GoogleIcon /></span>}
-              {t('landing.google', 'Continue with Google')}
-            </Button> : <GoogleIdentityButton onSignedIn={done} />}
-        </>
-
-        <p className="text-center text-xs text-muted-foreground">
-          {t('auth.signInTerms', 'The first time you sign in, your Xpeed account is created.')}
-        </p>
       </div>
   );
 }
@@ -82,9 +78,8 @@ function SignInPanel({ nextPath }: { nextPath: string }) {
 function SignInHeader() {
   const { t } = useTranslation();
   return (
-    <div className="space-y-1 text-center">
+    <div className="text-center">
       <h2 className="text-xl font-bold">{t('landing.signInTitle', 'Sign in or create your account')}</h2>
-      <p className="text-sm text-muted-foreground">{t('landing.signInHint', 'With your phone number: we text you a code. No password.')}</p>
     </div>
   );
 }
@@ -231,7 +226,7 @@ export default function LoginPage() {
           <DialogHeader className="space-y-3 pb-5 text-center sm:text-center">
             <div className="flex justify-center"><BrandLockup logoClassName="h-12 w-12" nameClassName="text-2xl" /></div>
             <DialogTitle className="text-xl">{t('landing.signInTitle', 'Sign in or create your account')}</DialogTitle>
-            <DialogDescription>{t('landing.signInHint', 'With your phone number: we text you a code. No password.')}</DialogDescription>
+            <DialogDescription className="sr-only">{t('landing.signInHint', 'With your phone number: we text you a code. No password.')}</DialogDescription>
           </DialogHeader>
           <SignInPanel nextPath={nextPath} />
         </DialogContent>
