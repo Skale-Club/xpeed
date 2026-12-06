@@ -35,6 +35,18 @@ it('offers phone login when the installed APK supports Google authentication', (
   expect(screen.getByTestId('button-send-code')).toBeDisabled();
 });
 
+it('keeps the native sign-in card short: Google first, then the phone field', () => {
+  native.available = true;
+  render(<MemoryRouter><LoginPage /></MemoryRouter>);
+  const google = screen.getByTestId('button-google');
+  const phone = screen.getByTestId('input-phone');
+  expect(google.compareDocumentPosition(phone) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByText(/we text you a code/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/your Xpeed account is created/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Google receives and stores/)).not.toBeInTheDocument();
+  expect(phone).not.toHaveFocus();
+});
+
 it('shows only the sign-in card inside the Companion, with no public page around it', () => {
   window.sessionStorage.setItem('xpeed.shell', 'companion');
   try {
@@ -50,7 +62,7 @@ it('shows only the sign-in card inside the Companion, with no public page around
 it('allows native Google sign-in without accepting the optional SMS disclosure', async () => {
   native.available = true;
   render(<MemoryRouter><LoginPage /></MemoryRouter>);
-  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   expect(screen.getByTestId('button-send-code')).toBeDisabled();
   fireEvent.click(screen.getByTestId('button-google'));
   await waitFor(() => expect(native.google).toHaveBeenCalledExactlyOnceWith('/'));

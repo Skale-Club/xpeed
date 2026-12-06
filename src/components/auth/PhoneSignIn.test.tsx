@@ -21,6 +21,17 @@ function consentAndSend() {
   fireEvent.submit(screen.getByTestId('signin-phone'));
 }
 
+it('hides the Google phone notice until a number is typed', () => {
+  render(<MemoryRouter><PhoneSignIn onSignedIn={h.done} /></MemoryRouter>);
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  expect(screen.queryByText(/Google receives and stores/)).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Send code' })).toBeDisabled();
+  fireEvent.submit(screen.getByTestId('signin-phone'));
+  expect(h.send).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: '2015550123' } });
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+});
+
 it('shows the Google phone notice and does not send any SMS before opt-in, even on form submit', async () => {
   mount();
   const checkbox = screen.getByRole('checkbox', { name: 'I agree to send my phone number to Google for these purposes.' });

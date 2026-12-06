@@ -192,11 +192,15 @@ export function PhoneSignIn({ onSignedIn }: { onSignedIn: () => void }) {
     );
   }
 
+  // The Google disclosure and opt-in show only once a number is typed, so the
+  // card stays short for anyone who signs in with Google.
+  const hasNumber = phoneInput.replace(/\D/g, '').length >= 7;
+
   return (
     <form onSubmit={submitPhone} className="space-y-4" data-testid="signin-phone">
       {errorBox}
       <div className="space-y-2">
-        <Label htmlFor="signin-phone">{t('auth.phone.phoneLabel', 'Phone number')}</Label>
+        <Label htmlFor="signin-phone" className="sr-only">{t('auth.phone.phoneLabel', 'Phone number')}</Label>
         <div className="flex h-12 gap-2">
           <Select
             value={countryCode}
@@ -235,7 +239,6 @@ export function PhoneSignIn({ onSignedIn }: { onSignedIn: () => void }) {
               inputMode="tel"
               autoComplete="tel-national"
               placeholder={phoneExample(countryCode)}
-              autoFocus
               required
               className="h-12 pl-10 text-base"
               data-testid="input-phone"
@@ -243,7 +246,7 @@ export function PhoneSignIn({ onSignedIn }: { onSignedIn: () => void }) {
           </div>
         </div>
       </div>
-      <div className="space-y-2">
+      {hasNumber && <div className="space-y-2">
         <p id={noticeId} className="text-xs leading-relaxed text-muted-foreground">
           {t('auth.phone.googleNotice', 'Google receives and stores your phone number for sign-in and to prevent spam and abuse across Google services.')}{' '}
           <Link to="/privacy" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">
@@ -261,8 +264,8 @@ export function PhoneSignIn({ onSignedIn }: { onSignedIn: () => void }) {
           />
           <span>{t('auth.phone.googleConsent', 'I agree to send my phone number to Google for these purposes.')}</span>
         </label>
-      </div>
-      <Button type="submit" size="lg" className="w-full" disabled={busy || !phoneConsent || phoneInput.replace(/\D/g, '').length < 7} data-testid="button-send-code">
+      </div>}
+      <Button type="submit" size="lg" className="w-full" disabled={busy || !phoneConsent || !hasNumber} data-testid="button-send-code">
         {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
         {t('auth.phone.sendCode', 'Send code')}
         {!busy && <ArrowRight className="ml-2 h-4 w-4" />}
