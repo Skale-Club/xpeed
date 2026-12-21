@@ -6,10 +6,11 @@ on:
     - cron: "0 */6 * * *"
   workflow_dispatch:
 
-# Allow this workflow to push the heartbeat commit. Without contents:write the
-# `git push` step at the end fails. See README.md "Supabase keepalive (ops)".
+# actions:write only lets the last step keep the two schedules enabled. Nothing
+# is committed. See README.md "Supabase keepalive".
 permissions:
-  contents: write
+  contents: read
+  actions: write
 
 jobs:
   keepalive:
@@ -35,6 +36,18 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: npm run supabase:keepalive
+
+      # GitHub disables schedules in a public repository after 60 days without
+      # activity. That stopped this workflow on 2026-08-28.
+      - name: Keep the schedules enabled
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for file in supabase-keepalive.yml supabase-keepalive-healthcheck.yml; do
+            gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/${file}/enable"
+            echo "${file} enabled"
+          done
 
       - name: Verify keepalive was successful
         if: success()

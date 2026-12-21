@@ -126,7 +126,7 @@ As URLs de ícones salvas em `app_settings.brand_config` apontavam para o storag
 
 **Volta atrás:** apagar `DATA_BACKEND` e `VITE_DATA_API` (Coolify e GitHub) e fazer o redeploy; o Supabase não é tocado. O que for gravado depois da virada só existe no banco novo.
 
-**Atenção:** o `xpeed-offline.apk` já instalado tem o código antigo embutido e continua gravando no Supabase; reinstale o APK novo. Depois de estável, os workflows `supabase-keepalive*` e as variáveis `VITE_SUPABASE_*` podem sair.
+**Atenção:** o `xpeed-offline.apk` já instalado tem o código antigo embutido e continua gravando no Supabase; reinstale o APK novo. Depois de estável, as variáveis `VITE_SUPABASE_*` da produção podem sair. Os workflows `supabase-keepalive*` ficam: o Supabase é o banco de desenvolvimento.
 
 ## Estado da infraestrutura (criada em 04/11/2026)
 
@@ -145,4 +145,4 @@ As URLs de ícones salvas em `app_settings.brand_config` apontavam para o storag
 
 ## Próximo passo
 
-Com o corte feito, o que resta da saída do Supabase: reinstalar o APK novo nos aparelhos (o `xpeed-offline.apk` antigo ainda grava no Supabase), e, quando estável, retirar os workflows `supabase-keepalive*` e as variáveis `VITE_SUPABASE_*`. Antes de qualquer operação que substitua dados, conferir o estado real da produção (variáveis do app no Coolify, `/api/health`, últimos deploys), e não só este documento.
+Com o corte feito, o que resta da saída do Supabase: reinstalar o APK novo nos aparelhos (o `xpeed-offline.apk` antigo ainda grava no Supabase), e, quando estável, retirar as variáveis `VITE_SUPABASE_*` da produção. Os workflows `supabase-keepalive*` ficam, porque o Supabase é o banco de desenvolvimento. Antes de qualquer operação que substitua dados, conferir o estado real da produção (variáveis do app no Coolify, `/api/health`, últimos deploys), e não só este documento.

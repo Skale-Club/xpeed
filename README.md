@@ -113,9 +113,11 @@ Web CI and the APK workflow check Deno and PostgreSQL contracts for their checko
 
 ## Supabase keepalive
 
-- `supabase-keepalive.yml` runs every six hours and updates/checks a heartbeat with the URL and server-only service-role repository secrets.
-- `supabase-keepalive-healthcheck.yml` checks heartbeat freshness daily.
-- The current workflow **does not commit or push** `.github/keepalive-heartbeat`, contrary to the previous README. The need for repository-activity automation remains an operational decision; the existing local heartbeat file was preserved.
+The Supabase project is the development database. It is on the Free plan, which pauses a project after about a week with too little database activity.
+
+- `supabase-keepalive.yml` runs every six hours: it writes and reads a heartbeat row and counts trips, using the URL and server-only service-role repository secrets.
+- `supabase-keepalive-healthcheck.yml` runs daily and fails when the heartbeat is older than 12 hours.
+- Neither commits anything. GitHub disables schedules in a public repository after 60 days without activity, so the keepalive also re-enables both on every run.
 
 `npm run supabase:keepalive` and `npm run supabase:keepalive:verify` contact the configured database. Run only against the intended environment. The review did not run these scripts or change repository settings.
 
