@@ -50,3 +50,6 @@ __pycache__/
 # Working copies of agents running in parallel
 /.claude/worktrees/
 /.worktrees/
+
+# Local UI Explorer workbench and source backups
+/.local/ui-explorer/

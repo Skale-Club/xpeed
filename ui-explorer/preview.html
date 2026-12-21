@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Xpeed UI Explorer preview</title>
+    <script>globalThis.__XPEED_HARNESS_ENV__ = {HARNESS_ONE_LAP:'0', HARNESS_NO_LAPS:'0', HARNESS_API_DOWN:'0', VITE_HARNESS_ADMIN:'false', HARNESS_NEW_DRIVER:'0'};</script>
+    <style>
+      .preview-header { position: relative; padding: .65rem 1rem; border-bottom: 1px solid var(--border); background: hsl(var(--background)); color: hsl(var(--muted-foreground)); font-size: .75rem; }
+      .preview-error, .preview-load { margin: 1rem; padding: 1rem; font: .875rem/1.5 system-ui, sans-serif; }
+      .preview-error { background: #3d141b; color: #ffd4d9; border: 1px solid #6d3339; overflow-wrap: anywhere; }
+      .preview-error h1 { font-size: 1rem; font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <div id="app"><p class="preview-load" role="status">Loading fixture…</p></div>
+    <script type="module" src="/ui-explorer/preview.tsx"></script>
+  </body>
+</html>

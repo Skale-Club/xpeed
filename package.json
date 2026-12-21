@@ -43,7 +43,15 @@
     "build:web": "vite build",
     "build:server": "node scripts/build-server.mjs",
     "start": "node build/server/index.mjs",
-    "test:http": "npm run build:server && node --test scripts/test-http-server.mjs"
+    "test:http": "npm run build:server && node --test scripts/test-http-server.mjs",
+    "ui:explorer": "node ui-explorer/server.mjs",
+    "ui:explorer:open": "powershell -NoProfile -File scripts/open-ui-explorer.ps1",
+    "ui:explorer:test": "node --test ui-explorer/workspace.test.mjs ui-explorer/thumbnails.test.mjs ui-explorer/server.test.mjs",
+    "ui:explorer:check": "node ui-explorer/typecheck.mjs",
+    "ui:explorer:build": "node ui-explorer/build.mjs",
+    "ui:explorer:verify": "node ui-explorer/verify-browser.mjs",
+    "ui:explorer:fixtures": "node ui-explorer/verify-fixtures-playwright.mjs",
+    "ui:explorer:fixtures:cli": "node ui-explorer/verify-fixtures.mjs"
   },
   "dependencies": {
     "@capacitor-community/bluetooth-le": "^8.3.0",
