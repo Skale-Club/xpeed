@@ -1,0 +1,39 @@
+{
+  "date": "2026-11-29",
+  "entryId": "XPD-168",
+  "entryUrl": "https://app.notion.com/p/427b7a68612181e4a476e29749751da1",
+  "hubUrl": "https://app.notion.com/p/411b7a686121816a9858f5dc553e8608",
+  "entryReadBack": true,
+  "currentStateReadBack": true,
+  "branch": "feat/ui-explorer",
+  "baseline": "be22bd38b9cc77b925149ec96e724453cddb1f1b",
+  "url": "http://127.0.0.1:5200/ui-explorer/",
+  "liveScreens": 18,
+  "liveComponents": 37,
+  "canonicalColors": 56,
+  "tokenWrite": false,
+  "tests": 21,
+  "fixtureCases": 381,
+  "layoutFailures": 0,
+  "languages": [
+    "en",
+    "pt-BR",
+    "es-ES"
+  ],
+  "typecheck": "PASS",
+  "bundle": "PASS",
+  "installedBrowser": "PASS",
+  "installedMatrix": "PASS",
+  "matrixElapsedMs": 440796,
+  "revision": "0fd9497a9c3ec43421b484eeb5f13579c17aeb5c76625a03263c98583b2d64b4",
+  "browserEvidence": ".local/ui-explorer/evidence/2026-11-29T16-31-07-096Z/",
+  "decisionId": "XPD-D-168",
+  "decisionStatus": "Under Evaluation",
+  "studioValidation": {
+    "status": "FAIL",
+    "checks": 35117,
+    "failures": 655,
+    "warnings": 1
+  },
+  "published": false
+}
