@@ -12,6 +12,8 @@ export default tseslint.config(
       "coverage",
       "android",
       ".claude",
+      ".worktrees", // checkouts of other branches
+      ".local", // UI Explorer build and evidence
       ".kilo", // old copy of the repo
       "supabase/functions", // Deno edge functions, not browser/React code
     ],
