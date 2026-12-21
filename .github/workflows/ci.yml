@@ -72,7 +72,7 @@ jobs:
       - name: Database foundation (migrator, token check, sync)
         run: npm run test:db
       - name: Development sync safety and read-only source privileges
-        run: npm run test:dev-sync && npm run test:readonly-source
+        run: npm run test:dev-sync && npm run test:dev-seed && npm run test:readonly-source
       - name: Data API (queries, row level security, injection attempts)
         run: npm run test:dbapi
       - name: Server handlers on the own backend (fuel, care, checkpoints, sharing)

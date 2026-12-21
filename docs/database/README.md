@@ -23,6 +23,8 @@ For a direct read-only connection, set `PROD_DATABASE_URL`. For the optional SSH
 
 The source tunnel binds only to `127.0.0.1:55433` by default. Both known tunnel ports (55432 and 55433), IPv6/localhost aliases and a configured `DEV_SYNC_TUNNEL_PORT` are protected as production destinations before any development connection or migration. Source and destination cannot be the same server, including loopback aliases/default ports. SSH startup failures and errors after acquisition close the tunnel; a process exit also stops its SSH child. Copying stays off in `.env.example`.
 
+Made-up development data: `npm run db:seed:dev` runs every insert and rolls it back; `npm run db:seed:dev -- --apply` keeps it. It adds fictional people, vehicles, trips, problems, services and Virtual laps with fixed ids, never changes or removes existing rows, refuses production hosts, and a second run adds nothing. Lap files go to `.dev-files`, so run it once on each computer that needs to open the laps. `npm run test:dev-seed` checks the data offline.
+
 Offline regression checks: `npm run test:dev-sync` (typically under one second). CI additionally runs `npm run test:readonly-source` against isolated PostgreSQL/WASM to verify real role and column privileges. No test reads production.
 
 Se algo falhar, o script diz o motivo e o Vite sobe mesmo assim. `npm run dev:fast` ou `DEV_SYNC=off` pulam a sincronização.
