@@ -20,6 +20,10 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isMcpTokenUsable, tokenFromHeaders } from "./token.ts";
 import { PROBLEM_STATUS_FILTERS, problemQuery, shapeProblem, type ProblemRow } from "./problems.ts";
+import {
+  LIVE_BUCKET, MAX_RECORDINGS, chunkFiles, pickLatest, recordingFolders, summarizeLiveTrip,
+  type LiveMeta, type LiveSample,
+} from "./live-trip.ts";
 
 const APP_URL = Deno.env.get("XPEED_APP_URL") || "https://xpeed-skaleclub.vercel.app";
 
@@ -203,7 +207,64 @@ const TOOLS = [
       required: ["vehicle_id"],
     },
   },
+  {
+    name: "get_live_trip",
+    description: "The trip being driven right now (or the newest one not yet saved), about 15 seconds behind the car: the phone uploads new readings every 15 s while it records. Returns status (recording, stale = phone stopped sending for 2+ minutes, ended = finished and waiting to be saved; null trip = nothing recording), elapsed time, distance so far, every sensor's latest value with its age and min/avg/max, the last minute of speed and RPM, and the fault codes read during the drive. Call again to follow the drive.",
+    inputSchema: {
+      type: "object",
+      properties: { vehicle_id: { type: "string", description: "Car profile UUID" } },
+      required: ["vehicle_id"],
+    },
+  },
 ];
+
+/** Reads a JSON file from the trip-checkpoints bucket, never from a cache (meta.json changes all drive long). */
+async function readLiveJson(db: SupabaseClient, path: string): Promise<any> {
+  const { data, error } = await (db.storage.from(LIVE_BUCKET) as any).download(path, {}, { cache: "no-store" });
+  if (error || !data) throw new QueryError(error?.message ?? `Missing ${path}`);
+  return JSON.parse(await data.text());
+}
+
+async function listLive(db: SupabaseClient, prefix: string): Promise<string[]> {
+  const { data, error } = await db.storage.from(LIVE_BUCKET).list(prefix, { limit: 1000, offset: 0 });
+  if (error) throw new QueryError(error.message);
+  return (data ?? []).map((f: { name: string }) => f.name);
+}
+
+async function getLiveTrip(db: SupabaseClient, userId: string, vehicleId: string): Promise<unknown> {
+  const root = `${userId}/${vehicleId}`;
+  const folders = recordingFolders(await listLive(db, root));
+  if (!folders.length) return { trip: null, message: "Nothing is recording for this car. A trip appears here once the app is recording it." };
+
+  // A recording the owner deleted can leave its folder behind for a while.
+  const deleted = await db.from("session_deletions").select("recording_id").eq("user_id", userId).eq("car_profile_id", vehicleId);
+  if (deleted.error) throw new QueryError(deleted.error.message);
+  const tombstones = new Set((deleted.data ?? []).map((d: any) => d.recording_id));
+
+  const candidates = folders.filter((id) => !tombstones.has(id)).slice(-MAX_RECORDINGS);
+  const metas: { id: string; meta: LiveMeta }[] = [];
+  for (let i = 0; i < candidates.length; i += 8) {
+    const batch = await Promise.all(candidates.slice(i, i + 8).map(async (id) => {
+      try { return { id, meta: await readLiveJson(db, `${root}/${id}/meta.json`) as LiveMeta }; }
+      catch { return null; } // no meta.json yet: the first upload is still on its way
+    }));
+    metas.push(...batch.filter((m): m is { id: string; meta: LiveMeta } => !!m && Number.isFinite(m.meta?.startedAt)));
+  }
+  const latest = pickLatest(metas);
+  if (!latest) return { trip: null, message: "Nothing is recording for this car. A trip appears here once the app is recording it." };
+
+  const { files, skipped } = chunkFiles(await listLive(db, `${root}/${latest.id}`));
+  const chunks: { offset: number; samples: LiveSample[] }[] = [];
+  for (let i = 0; i < files.length; i += 8) {
+    chunks.push(...await Promise.all(files.slice(i, i + 8).map((name) => readLiveJson(db, `${root}/${latest.id}/${name}`))));
+  }
+  const trip = summarizeLiveTrip(latest.id, latest.meta, chunks, Date.now(), skipped);
+
+  // Already saved as a session: say so, so the client can read it with get_session_detail.
+  const saved = await db.from("sessions").select("id").eq("id", latest.id).eq("user_id", userId).maybeSingle();
+  if (saved.error) throw new QueryError(saved.error.message);
+  return { trip: { ...trip, saved_session_id: saved.data?.id ?? null } };
+}
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -504,6 +565,15 @@ async function handleRpc(
           if (error) return jsonRpcError(id, -32603, error.message);
           const problems = ((data ?? []) as ProblemRow[]).map(shapeProblem);
           return jsonRpc(id, { content: [{ type: "text", text: JSON.stringify(problems, null, 2) }] });
+        }
+
+        case "get_live_trip": {
+          const vid = args.vehicle_id as string;
+          if (!(await ownsVehicle(db, userId, vid))) {
+            return jsonRpcError(id, -32004, "Forbidden: vehicle not owned by this user");
+          }
+          const live = await getLiveTrip(db, userId, vid);
+          return jsonRpc(id, { content: [{ type: "text", text: JSON.stringify(live, null, 2) }] });
         }
 
         default:
