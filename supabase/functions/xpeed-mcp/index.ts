@@ -776,7 +776,7 @@ async function handleRpc(
           const { data, error } = await db.from("user_preferences").select(`${PREFERENCE_FIELDS.join(", ")}, updated_at`).eq("user_id", userId).maybeSingle();
           if (error) return jsonRpcError(id, -32603, error.message);
           const empty = Object.fromEntries(PREFERENCE_FIELDS.map((f) => [f, null]));
-          return jsonRpc(id, text({ ...empty, ...(data ?? {}), saved: !!data }));
+          return jsonRpc(id, text({ ...empty, ...((data ?? {}) as Record<string, unknown>), saved: !!data }));
         }
 
         case "update_preferences": {
