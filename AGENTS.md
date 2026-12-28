@@ -112,3 +112,9 @@ Applied so far (Journal: XPD-D-SIMPLE-FIRST): the lap analysis, a session, a tra
 first tiles start with the best lap, the most useful panel comes next, and an `AdvancedFold` at the end holds the averages,
 consistency, theoretical best and sectors. Labels say "Best lap" (a lap the game did not count is said where it happens).
 Not yet: Leaderboards, Friends, a driver's page, the lists (Sessions, Tracks, Game cars) and the Real side.
+
+<!-- homelab-preview:v1 -->
+## Preview for the owner (home lab)
+
+On the home lab server, show this project at https://preview.skale.club/xpeed/, never at a `localhost` address: the owner only has remote access. Run it on port 3400, under the path `/xpeed`; port 3000 belongs to the shared gateway. Instructions: `/Workspace/Preview/README.md` on that server. If it does not open under this path yet, add the support described there.
+<!-- /homelab-preview -->
