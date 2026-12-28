@@ -81,6 +81,24 @@ describe('Android link', () => {
     characteristics: [{ uuid: 'ffe1', properties: { notify: over.notify ?? true, write: true } }],
   });
 
+  it('only reopens an adapter after its previous notification subscription and GATT link close', async () => {
+    native.on = true;
+    ble.getServices.mockResolvedValue([service()]);
+    const options = { device: { nativeId: 'AA:BB' } };
+    const first = await connectBleLink(vi.fn(), options);
+    let finish!: () => void;
+    ble.stopNotifications.mockReturnValueOnce(new Promise<undefined>(resolve => { finish = () => resolve(undefined); }));
+    first.close();
+    const reopening = connectBleLink(vi.fn(), options);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    const attempts = ble.connect.mock.calls.length;
+    finish();
+    const second = await reopening;
+    second.close();
+    expect(attempts).toBe(1);
+    expect(ble.connect).toHaveBeenCalledTimes(2);
+  });
+
   it('cleans up a failed Android connection and retries without reporting a dropped link', async () => {
     vi.useFakeTimers();
     try {

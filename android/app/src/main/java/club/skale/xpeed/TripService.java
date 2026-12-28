@@ -10,6 +10,8 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.widget.RemoteViews;
@@ -21,6 +23,7 @@ import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.RelativeSizeSpan;
 import org.json.JSONObject;
+import java.util.function.Consumer;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
@@ -30,13 +33,16 @@ import androidx.core.content.ContextCompat;
  * linked to the OBD adapter: the persistent notification tells Android the
  * app is doing user-visible work, and a partial wake lock keeps the CPU awake
  * so the web layer can keep polling the car and recording the trip. The wake
- * lock is only held while a trip is recorded or the car is on (the web layer
- * says so); waiting for a parked car, the notification alone keeps the
- * connection alive and the phone can sleep.
+ * lock is renewed while a trip is recorded or the car is on. CarStandby
+ * schedules the next probe and can briefly wake the CPU on a radio or motion
+ * event. Between probes the phone can sleep.
  */
 public class TripService extends Service {
     static final String CHANNEL_ID = "xpeed_trip";
     static final int NOTIFICATION_ID = 7001;
+    private static final String ALERT_CHANNEL = "xpeed_trip_events";
+    private static final int START_ALERT = 7002;
+    private static final int END_ALERT = 7003;
     static final String EXTRA_TITLE = "title";
     static final String EXTRA_TEXT = "text";
     static final String EXTRA_TRIP = "trip";
@@ -46,10 +52,12 @@ public class TripService extends Service {
     private static TripService instance;
 
     private PowerManager.WakeLock wakeLock;
+    private CarStandby standby;
 
     @Override
     public void onCreate() {
         super.onCreate();
+        standby = new CarStandby(this);
         synchronized (TripService.class) {
             instance = this;
         }
@@ -59,7 +67,7 @@ public class TripService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         String title = intent != null ? intent.getStringExtra(EXTRA_TITLE) : null;
         String text = intent != null ? intent.getStringExtra(EXTRA_TEXT) : null;
-        boolean awake = intent == null || intent.getBooleanExtra(EXTRA_AWAKE, true);
+        boolean awake = intent != null && intent.getBooleanExtra(EXTRA_AWAKE, false);
         try {
             Notification notification = buildNotification(this, title, text, intent != null ? intent.getStringExtra(EXTRA_TRIP) : null);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -90,7 +98,9 @@ public class TripService extends Service {
                 wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "xpeed:trip");
                 wakeLock.setReferenceCounted(false);
             }
-            if (!wakeLock.isHeld()) wakeLock.acquire();
+            // Renewed by the five-second updates. A lost renderer cannot
+            // leave the phone awake indefinitely.
+            wakeLock.acquire(90_000L);
         } else if (wakeLock != null) {
             if (wakeLock.isHeld()) wakeLock.release();
             wakeLock = null;
@@ -106,6 +116,13 @@ public class TripService extends Service {
         if (service != null) service.applyAwake(awake);
     }
 
+    static void waitForCar(int delayMs, String deviceId, Consumer<Boolean> callback, Runnable unavailable) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            if (instance == null || !running) { unavailable.run(); return; }
+            instance.standby.start(delayMs, deviceId, callback);
+        });
+    }
+
     /**
      * The user swiped Xpeed away: the web layer that talks to the car is gone,
      * so drop the notification and the wake lock instead of keeping them forever.
@@ -119,6 +136,7 @@ public class TripService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        standby.cancel();
         synchronized (TripService.class) {
             if (instance == this) instance = null;
         }
@@ -137,6 +155,41 @@ public class TripService extends Service {
         nm.notify(NOTIFICATION_ID, buildNotification(context, title, text, trip));
     }
 
+    private static PendingIntent openApp(Context context) {
+        Intent open = new Intent(context, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    /** Trip starts and stops can make a sound while metrics stay silent. */
+    static void notifyEvent(Context context, String kind) {
+        NotificationManager nm = context.getSystemService(NotificationManager.class);
+        if (!nm.areNotificationsEnabled()) throw new IllegalStateException("Notifications disabled");
+        boolean start = "start".equals(kind);
+        boolean discarded = "discarded".equals(kind);
+        if (!start && !discarded && !"end".equals(kind)) throw new IllegalArgumentException("Unknown trip event");
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            nm.createNotificationChannel(new NotificationChannel(ALERT_CHANNEL,
+                    context.getString(R.string.notification_events), NotificationManager.IMPORTANCE_DEFAULT));
+            if (nm.getNotificationChannel(ALERT_CHANNEL).getImportance() == NotificationManager.IMPORTANCE_NONE) {
+                throw new IllegalStateException("Trip alerts disabled");
+            }
+        }
+        NotificationCompat.Builder alert = new NotificationCompat.Builder(context, ALERT_CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_xpeed)
+                .setColor(ContextCompat.getColor(context, R.color.notification_accent))
+                .setContentTitle(context.getString(start ? R.string.notification_started : R.string.notification_ended))
+                .setContentIntent(openApp(context))
+                .setAutoCancel(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setDefaults(Notification.DEFAULT_SOUND);
+        if (discarded) alert.setContentText(context.getString(R.string.notification_discarded));
+        // Keep the latest pair. A new trip should never appear to have ended already.
+        if (start) nm.cancel(END_ALERT);
+        nm.notify(start ? START_ALERT : END_ALERT, alert.build());
+    }
+
     private static Notification buildNotification(Context context, String title, String text, String trip) {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -151,9 +204,7 @@ public class TripService extends Service {
             }
         }
 
-        Intent open = new Intent(context, MainActivity.class);
-        open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent tap = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent tap = openApp(context);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_xpeed)

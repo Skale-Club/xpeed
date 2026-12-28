@@ -12,14 +12,9 @@ export function isNativeApp(): boolean {
 
 const BLE_CHUNK = 20;
 
-// Set once BleClient.initialize() has succeeded: on Android 12+ that is when the
-// "Nearby devices" permission is granted. The background service (type
-// "connected device") may only start from then on, or Android 14+ throws.
-let bluetoothReady = false;
-
-export function isBluetoothReady(): boolean {
-  return bluetoothReady;
-}
+// Shared by BLE and Classic for the lifetime of the Capacitor bridge.
+let initialization: Promise<void> | undefined;
+const closing = new Map<string, Promise<void>>();
 
 function toUuid(service: number | string): string {
   if (typeof service === 'string') return service.toLowerCase();
@@ -30,6 +25,8 @@ export interface NativeConnectOptions {
   /** Reconnect to this adapter without showing the picker. */
   deviceId?: string;
   name?: string;
+  /** Start monitoring before a possibly long radio connection attempt. */
+  onAdapterReady?: () => void;
 }
 
 /**
@@ -42,8 +39,16 @@ export async function connectNativeLink(
   opts: NativeConnectOptions = {},
 ): Promise<ObdLink & { nativeId: string }> {
   const { BleClient } = await import('@capacitor-community/bluetooth-le');
-  await BleClient.initialize({ androidNeverForLocation: true });
-  bluetoothReady = true;
+  // Android's initialize() always launches RequestMultiplePermissions. Its
+  // ActivityResult is deferred while the Activity is stopped, even for an
+  // already granted permission. Reuse successful setup for this bridge.
+  if (!initialization) {
+    if (document.hidden && opts.deviceId) throw new Error('Bluetooth setup needs a visible app.');
+    initialization = Promise.resolve(BleClient.initialize({ androidNeverForLocation: true }))
+      .catch(error => { initialization = undefined; throw error; });
+  }
+  await initialization;
+  if (opts.deviceId) opts.onAdapterReady?.();
   if (Capacitor.getPlatform() === 'android' && !(await BleClient.isEnabled())) {
     // Ask to turn Bluetooth on only when the person tapped to connect; the
     // background reconnect just waits for it instead of prompting every few seconds.
@@ -59,14 +64,21 @@ export async function connectNativeLink(
   }
   if (!deviceId && hasClassicBluetooth()) {
     const selected = await chooseNativeAdapter();
-    if (selected.deviceId) return connectSerialLink(selected.deviceId, selected.name ?? '', onDisconnect);
+    if (selected.deviceId) {
+      opts.onAdapterReady?.();
+      return connectSerialLink(selected.deviceId, selected.name ?? '', onDisconnect);
+    }
   }
   if (!deviceId) {
     const device = await BleClient.requestDevice({ optionalServices: serviceUuids.map(toUuid) });
     deviceId = device.deviceId;
     name = device.name ?? '';
+    opts.onAdapterReady?.();
   }
   const id = deviceId;
+  // Native subscriptions are keyed by address. A late disconnect must never
+  // tear down a replacement link to the same adapter.
+  await closing.get(id);
 
   // Our own close() also triggers the plugin's disconnect callback; only report real drops.
   let closed = false;
@@ -148,10 +160,13 @@ export async function connectNativeLink(
       listeners.push(cb);
     },
     close() {
+      if (closed) return;
       closed = true;
       listeners.length = 0;
-      void BleClient.stopNotifications(id, t.service, t.notify).catch(() => undefined);
-      void BleClient.disconnect(id).catch(() => undefined);
+      const cleanup = BleClient.stopNotifications(id, t.service, t.notify).catch(() => undefined)
+        .then(() => BleClient.disconnect(id).catch(() => undefined))
+        .finally(() => { if (closing.get(id) === cleanup) closing.delete(id); });
+      closing.set(id, cleanup);
     },
   };
 }

@@ -66,8 +66,7 @@ export class TripDetector {
   // Whether this trip ever moved (and whether speed was reported at all).
   private moved = false;
   private speedSeen = false;
-  // Set when the user ends a trip by hand while driving: no new automatic
-  // trip until the car is switched off or parked, or one would start at once.
+  // A manual stop must not be immediately undone by the next speed sample.
   private autoHeld = false;
 
   constructor(private opts: TripDetectorOptions = DEFAULT_TRIP_OPTIONS) {}
@@ -76,7 +75,7 @@ export class TripDetector {
     return this.start !== null;
   }
 
-  /** Automatic recording is paused after a manual stop, until the car is switched off or parked. */
+  /** A manual stop pauses automatic recording until the current drive ends. */
   get autoStartHeld(): boolean {
     return this.autoHeld;
   }
@@ -132,8 +131,11 @@ export class TripDetector {
       // Nothing is known about the car: only a long absence ends the trip.
       if (this.lastAt !== null) this.downMs += Math.max(0, r.at - this.lastAt);
       this.lastAt = r.at;
-      if (this.start !== null && (this.lastAlive === null || r.at - this.lastAlive >= this.opts.linkGraceMs)) {
-        events.push(this.end(this.lastAlive ?? r.at, 'disconnected'));
+      if (this.lastAlive === null || r.at - this.lastAlive >= this.opts.linkGraceMs) {
+        // Ignition-powered adapters disappear without ever reporting "off".
+        // The same long absence that ends a drive releases its manual pause.
+        this.autoHeld = false;
+        if (this.start !== null) events.push(this.end(this.lastAlive ?? r.at, 'disconnected'));
       }
       return events;
     }

@@ -4,6 +4,12 @@ import { useObdScanner, type TripResult } from './use-obd-scanner';
 import { installFakeBluetooth, VIN } from '@/test/fake-obd';
 import { pidHeader, LIVE_PIDS } from '@/lib/obd/pids';
 
+const notify = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/obd/trip-service', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/obd/trip-service')>(),
+  notifyTripEvent: notify,
+}));
+
 // The scanner hook against the simulated car (src/test/fake-car.ts), with real timers.
 
 const SPEED = pidHeader(LIVE_PIDS.find((d) => d.pid === 0x0d)!);
@@ -28,11 +34,24 @@ function setup(options: { alwaysOn?: boolean } = {}) {
 }
 
 afterEach(() => {
+  notify.mockClear();
   vi.restoreAllMocks();
   delete (navigator as unknown as Record<string, unknown>).bluetooth;
 });
 
 describe('useObdScanner', () => {
+  it('sends one start and one end across a radio drop, without waiting for an upload', async () => {
+    const { result, fake, unmount } = setup();
+    await act(async () => { await result.current.connect(); });
+    await waitFor(() => expect(result.current.recording?.active).toBe(true), { timeout: 8000 });
+    act(() => fake.dropLink());
+    await waitFor(() => expect(fake.connectCalls()).toBe(2));
+    await waitFor(() => expect(result.current.status).toBe('live'), { timeout: 8000 });
+    advanceClock(10_000);
+    act(() => result.current.stopTrip());
+    unmount();
+    expect(notify.mock.calls).toEqual([['start'], ['end']]);
+  }, 20000);
   it('ignores a late startup connection after an explicit connection or disconnect', async () => {
     const { fake, result, ended, unmount } = setup();
     await act(async () => { await result.current.connect(); });

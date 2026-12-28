@@ -156,6 +156,7 @@ export interface ConnectOptions {
   device?: AdapterRef;
   /** List every nearby Bluetooth device, for adapters with unusual names. */
   showAll?: boolean;
+  onAdapterReady?: () => void;
 }
 
 /**
@@ -166,7 +167,9 @@ export async function connectBleLink(onDisconnect: () => void, options: ConnectO
   if (isNativeApp()) {
     const ref = options.device && 'nativeId' in options.device ? options.device : undefined;
     try {
-      const link = await connectNativeLink(onDisconnect, OBD_BLE_SERVICES, { deviceId: ref?.nativeId, name: ref?.name });
+      const link = await connectNativeLink(onDisconnect, OBD_BLE_SERVICES, {
+        deviceId: ref?.nativeId, name: ref?.name, onAdapterReady: options.onAdapterReady,
+      });
       rememberAdapter(link.nativeId, link.name);
       return { ...link, device: { nativeId: link.nativeId, name: link.name } };
     } catch (err) {
@@ -504,7 +507,12 @@ export class Elm327 {
     let probe: string[];
     try {
       probe = await this.send('0100', timeoutMs);
-    } catch {
+    } catch (error) {
+      if (!(error instanceof ElmTimeoutError)) throw error;
+      // Protocol search can outlast the probe timeout with the ignition off.
+      // Check the adapter itself before deciding to stay on this link. If even
+      // that command times out, let the scanner replace the dead connection.
+      await this.send('ATRV', 2000);
       return null;
     }
     if (!probe.some((l) => l.replace(/\s/g, '').toUpperCase().startsWith('4100'))) {

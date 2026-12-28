@@ -14,6 +14,7 @@ import { TripDetector, type TripEndReason, type TripEvent, type TripReading } fr
 import { NO_READOUT, mergeReadouts, readFaultCodes, type FaultCodeReadout } from '@/lib/obd/fault-codes';
 import { createLiveStore, NO_VALUES } from '@/lib/obd/live-store';
 import { logObdDiagnostic } from '@/lib/obd/diagnostic-log';
+import { notifyTripEvent, waitForCar } from '@/lib/obd/trip-service';
 
 /**
  * - idle: no adapter linked
@@ -231,7 +232,8 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
   const [autoPaused, setAutoPaused] = useState(false);
   /** The car's VIN (chassis number), read on every new Bluetooth link; null if the car doesn't report it. */
   const [vin, setVin] = useState<string | null>(null);
-  /** A Bluetooth link has been open in this session (so Bluetooth permission is granted); stays true while reconnecting. */
+  /** A permitted adapter has been chosen; stays true across radio outages. */
+  const [adapterReady, setAdapterReady] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const vinRef = useRef<string | null>(null);
   const vinTriedRef = useRef(false);
@@ -241,6 +243,12 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
   const deviceRef = useRef<AdapterRef | null>(null);
   /** Bumped to cancel the running connection loop (disconnect, new connect, unmount). */
   const sessionRef = useRef(0);
+  // A fresh opt-in can reconnect after a previous manual disconnect. A
+  // disconnect *after* opt-in still cancels any pending adapter lookup.
+  const autoStartSession = useRef(0);
+  useEffect(() => {
+    if (alwaysOn) autoStartSession.current = sessionRef.current;
+  }, [alwaysOn]);
   /**
    * Bumped for every Bluetooth link within a session: when a link drops and a
    * new one is opened, the old polling loop and late callbacks see they are stale.
@@ -299,6 +307,7 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
         tripStartRef.current = new Date(e.at);
         live.set({ samples: 0 });
         setRecording({ active: true, startedAt: new Date(e.at), manual: manualPendingRef.current });
+        void notifyTripEvent('start');
         manualPendingRef.current = false;
         continue;
       }
@@ -312,6 +321,7 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
       samplesRef.current = [];
       columnsRef.current = [];
       columnSetRef.current = new Set();
+      void notifyTripEvent(samples.length ? 'end' : 'discarded');
       if (samples.length === 0) {
         onTripDroppedRef.current?.(startedAt);
         continue;
@@ -467,7 +477,7 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
           const running = volts != null && volts >= RUNNING_VOLTS;
           if (!running && Date.now() - lastBusProbe < standbyProbeDelay(waited)) {
             feedTrip({ at: Date.now(), ecuAlive: false, speedKmh: null, rpm: null });
-            await sleep(standbyVoltageDelay(waited));
+            if (await waitForCar(standbyVoltageDelay(waited))) lastBusProbe = 0;
             continue;
           }
         }
@@ -479,7 +489,7 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
           setStatus('waiting');
           feedTrip({ at: Date.now(), ecuAlive: false, speedKmh: null, rpm: null });
           waitingSince ??= Date.now();
-          await sleep(standbyVoltageDelay(Date.now() - waitingSince));
+          if (await waitForCar(standbyVoltageDelay(Date.now() - waitingSince))) lastBusProbe = 0;
           continue;
         }
         waitingSince = null;
@@ -494,7 +504,10 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
           // or one that can't be read) means the PID list and multi-PID support are looked up again.
           if (standardRef.current.length === 0 || !(read && read === known)) {
             const standard = await discoverChannels(elm);
-            multiRef.current = info.isCan && (await probeMultiPid(elm, standard));
+            if (!alive()) return;
+            const multi = info.isCan && (await probeMultiPid(elm, standard));
+            if (!alive()) return;
+            multiRef.current = multi;
             standardRef.current = standard;
             applyChannels(standard, customPidsRef.current);
           }
@@ -516,9 +529,10 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
         setConnection({ ...info, deviceName: link.name, multiPid: multiRef.current, transport });
         setStatus('live');
         // Check the car's fault codes each time it comes on, so trips carry them.
-        faultRef.current = await readFaultCodes(elm, info.isCan);
-        lastFaultRead = Date.now();
+        const faults = await readFaultCodes(elm, info.isCan);
         if (!alive()) return;
+        faultRef.current = faults;
+        lastFaultRead = Date.now();
         setFaultInspection({ readout: faultRef.current, at: new Date().toISOString(), vin: vinRef.current });
         if (manualPendingRef.current) handleTripEvents(detectorRef.current.startManual(Date.now()));
       }
@@ -585,7 +599,10 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
       live.set({ values: next, cycleMs: performance.now() - t0, samples: samplesRef.current.length, receivedAt: now });
       // Stationary before an automatic trip: no samples/backups/uploads, and
       // fewer sensor requests while waiting for actual movement.
-      if (alwaysOnRef.current && !start && next[SPEED] != null && next[SPEED]! < 3) await sleep(2000);
+      if (alwaysOnRef.current && !start && next[SPEED] != null && next[SPEED]! < 3) {
+        await waitForCar(2000);
+        if (!alive()) return;
+      }
 
       // A warning light can come on mid-drive: look again every few minutes.
       if (info && now - lastFaultRead >= FAULT_REREAD_MS) {
@@ -608,6 +625,7 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
 
   /** End the current connection loop and close the link; a trip still open is closed and kept. */
   const teardown = useCallback(() => {
+    manualPendingRef.current = false;
     endOpenTrip();
     sessionRef.current += 1;
     linkGenRef.current += 1;
@@ -616,6 +634,7 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
     linkRef.current?.close();
     linkRef.current = null;
     resetConnectionState();
+    setAdapterReady(false);
     setLinkOpen(false);
     setStatus(isBluetoothAvailable() ? 'idle' : 'unsupported');
   }, [endOpenTrip, resetConnectionState]);
@@ -629,6 +648,7 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
   const startLink = useCallback((link: ObdLink, session: number, gen: number) => {
     linkRef.current = link;
     deviceRef.current = link.device ?? deviceRef.current;
+    setAdapterReady(true);
     setLinkOpen(true);
     runSession(link, session, gen).catch((err) => {
       if (sessionRef.current !== session || linkGenRef.current !== gen) return;
@@ -654,7 +674,12 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
   /** Open a Bluetooth link for this session, tagged with a fresh link generation. */
   const openLink = useCallback(async (session: number, opts: { device?: AdapterRef; showAll?: boolean }) => {
     const gen = ++linkGenRef.current;
-    const link = await connectBleLink(() => onLinkLost(session, gen), opts);
+    const link = await connectBleLink(() => onLinkLost(session, gen), {
+      ...opts,
+      onAdapterReady: () => {
+        if (sessionRef.current === session && linkGenRef.current === gen) setAdapterReady(true);
+      },
+    });
     return { link, gen };
   }, [onLinkLost]);
 
@@ -678,7 +703,9 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
       let wait = retrying;
       while (sessionRef.current === session) {
         if (wait) {
-          await sleep(reconnectDelay(Date.now() - (awaySinceRef.current ?? Date.now())));
+          const adapter = deviceRef.current;
+          await waitForCar(reconnectDelay(Date.now() - (awaySinceRef.current ?? Date.now())),
+            adapter && 'nativeId' in adapter ? adapter.nativeId : undefined);
           if (sessionRef.current !== session) return;
         }
         wait = true;
@@ -690,12 +717,16 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
         }
         // Lets an open trip end once the adapter has been gone long enough.
         feedLinkDown();
+        if (!shouldReconnect()) { teardown(); return; }
         try {
           const { link, gen: next } = await openLink(session, { device: deviceRef.current ?? undefined });
           if (sessionRef.current !== session) {
             link.close();
             return;
           }
+          // A long connection attempt can itself cross the grace period.
+          feedLinkDown();
+          if (!shouldReconnect()) { link.close(); teardown(); return; }
           setStatus('connecting');
           reconnectingRef.current = false;
           startLink(link, session, next);
@@ -714,7 +745,7 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
   const connect = useCallback(async (opts: { device?: AdapterRef; showAll?: boolean; onlyIfIdle?: boolean } = {}) => {
     // Startup discovery can resolve after a manual connection/disconnection.
     // Any explicit action owns the session; never end its trip to auto-resume.
-    if (opts.onlyIfIdle && sessionRef.current !== 0) return;
+    if (opts.onlyIfIdle && sessionRef.current !== autoStartSession.current) return;
     setError(null);
     setLinkFailed(false);
     // A trip left open by an earlier link ends here, so this connection starts a clean one.
@@ -725,6 +756,7 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
     vinTriedRef.current = false;
     vinRef.current = null;
     setVin(null);
+    setAdapterReady(false);
     setLinkOpen(false);
     linkRef.current?.close();
     resetConnectionState();
@@ -757,7 +789,6 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
 
   /** User asked to disconnect: close any trip (saving it) and stay off. */
   const disconnect = useCallback(() => {
-    manualPendingRef.current = false;
     teardown(); // closes and keeps the trip in progress
     setError(null);
     setLinkFailed(false);
@@ -907,11 +938,11 @@ export function useObdScanner({ customPids = NO_CUSTOM_PIDS, alwaysOn = false, o
 
   // One stable object: its parts only change when something a screen shows changes.
   return useMemo(() => ({
-    status, error, linkFailed, connection, channels, recording, autoPaused, vin, linkOpen, live, getHistory, faultInspection,
+    status, error, linkFailed, connection, channels, recording, autoPaused, vin, linkOpen, adapterReady, live, getHistory, faultInspection,
     connect, disconnect, startTrip, stopTrip, readDtcs, clearDtcs, readVin, sendRaw, findEcus, sweepMode21,
     getRecording,
   }), [
-    status, error, linkFailed, connection, channels, recording, autoPaused, vin, linkOpen, live, getHistory, faultInspection,
+    status, error, linkFailed, connection, channels, recording, autoPaused, vin, linkOpen, adapterReady, live, getHistory, faultInspection,
     connect, disconnect, startTrip, stopTrip, readDtcs, clearDtcs, readVin, sendRaw, findEcus, sweepMode21,
     getRecording,
   ]);

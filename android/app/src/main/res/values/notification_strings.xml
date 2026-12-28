@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="notification_events">Trip start and end</string>
+    <string name="notification_started">Trip recording started</string>
+    <string name="notification_ended">Trip recording ended</string>
+    <string name="notification_discarded">Too little driving data to save this trip.</string>
     <string name="notification_channel">Trip recording</string>
     <string name="notification_channel_description">Car connection and active trip recording</string>
     <string name="notification_time">Time</string>

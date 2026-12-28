@@ -13,6 +13,14 @@ import { PID_PRESETS, mergePreset } from './presets';
 import { matchCanonicalKey } from '@/lib/canonical-params';
 import { parseCSV } from '@/lib/csv-parser';
 
+it('does not mistake a broken standby link for an ignition that is still off', async () => {
+  const link: ObdLink = {
+    name: 'OBD', onData() {}, close() {},
+    async write() { throw new Error('socket closed'); },
+  };
+  await expect(new Elm327(link).connectVehicle('ELM327', 10)).rejects.toThrow('socket closed');
+});
+
 describe('PID column headers', () => {
   const expected: Record<number, string | null> = {
     0x0c: 'engine_rpm',

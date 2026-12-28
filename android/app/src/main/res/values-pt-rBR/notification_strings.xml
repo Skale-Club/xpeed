@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="notification_events">Início e fim de viagens</string>
+    <string name="notification_started">Gravação da viagem iniciada</string>
+    <string name="notification_ended">Gravação da viagem encerrada</string>
+    <string name="notification_discarded">Não houve dados suficientes para salvar esta viagem.</string>
     <string name="notification_channel">Gravação de viagens</string>
     <string name="notification_channel_description">Conexão com o carro e gravação da viagem em andamento</string>
     <string name="notification_time">Tempo</string>

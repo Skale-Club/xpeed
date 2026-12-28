@@ -9,6 +9,7 @@ import android.os.Build;
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.PermissionState;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -22,21 +23,28 @@ import com.getcapacitor.annotation.PermissionCallback;
         permissions = { @Permission(strings = { Manifest.permission.POST_NOTIFICATIONS }, alias = "notifications") }
 )
 public class TripServicePlugin extends Plugin {
+    private boolean askedForAlerts;
 
     @PluginMethod
     public void start(PluginCall call) {
-        // Android 13+ hides the notification unless allowed; ask once, start either way.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                && getPermissionState("notifications") != PermissionState.GRANTED) {
-            requestPermissionForAlias("notifications", call, "afterNotificationPermission");
-            return;
-        }
         startService(call);
+    }
+
+    // Alert permission is independent of the connected-device service. A
+    // pending ActivityResult must never hold up polling, updates or disconnect.
+    @PluginMethod
+    public void enableAlerts(PluginCall call) {
+        if (!askedForAlerts && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && getPermissionState("notifications") != PermissionState.GRANTED
+                && getBridge().getApp().isActive()) {
+            askedForAlerts = true;
+            requestPermissionForAlias("notifications", call, "afterNotificationPermission");
+        } else call.resolve();
     }
 
     @PermissionCallback
     private void afterNotificationPermission(PluginCall call) {
-        startService(call);
+        call.resolve();
     }
 
     private void startService(PluginCall call) {
@@ -45,9 +53,13 @@ public class TripServicePlugin extends Plugin {
         String text = call.getString("text", "");
         boolean awake = Boolean.TRUE.equals(call.getBoolean("awake", true));
         if (TripService.running) {
-            TripService.updateNotification(context, title, text, call.getObject("trip") != null ? call.getObject("trip").toString() : null);
             TripService.setAwake(awake);
-            call.resolve();
+            try {
+                TripService.updateNotification(context, title, text, call.getObject("trip") != null ? call.getObject("trip").toString() : null);
+                call.resolve();
+            } catch (RuntimeException error) {
+                call.reject("Could not update trip notification.");
+            }
             return;
         }
         // Android 14+ only lets a "connected device" service start once Bluetooth
@@ -76,6 +88,26 @@ public class TripServicePlugin extends Plugin {
         // If the service isn't running (it refused to start, or Android stopped it),
         // this starts it again instead of silently doing nothing.
         startService(call);
+    }
+
+    @PluginMethod
+    public void tripEvent(PluginCall call) {
+        try {
+            TripService.notifyEvent(getContext(), call.getString("kind", ""));
+            call.resolve();
+        } catch (RuntimeException error) {
+            call.reject("Could not show trip alert.");
+        }
+    }
+
+    @PluginMethod
+    public void waitForCar(PluginCall call) {
+        int delay = Math.max(1000, Math.min(120_000, call.getInt("delayMs", 5000)));
+        TripService.waitForCar(delay, call.getString("deviceId"), detected -> {
+            JSObject result = new JSObject();
+            result.put("detected", detected);
+            call.resolve(result);
+        }, () -> call.reject("Trip service stopped."));
     }
 
     @PluginMethod

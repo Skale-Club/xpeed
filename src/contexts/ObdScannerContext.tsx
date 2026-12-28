@@ -15,7 +15,7 @@ import { formatAppDate } from '@/lib/app-date';
 import { loadCustomPids, saveCustomPids, type CustomPid } from '@/lib/obd/custom-pids';
 import { buildScannerCsv, scannerFilename } from '@/lib/obd/session-csv';
 import { findRememberedAdapter, isBluetoothAvailable } from '@/lib/obd/elm327';
-import { isBluetoothReady, isNativeApp } from '@/lib/obd/native-ble';
+import { isNativeApp } from '@/lib/obd/native-ble';
 import { isMobileDevice } from '@/lib/device';
 import { holdAppUpdates, setTripRecording } from '@/lib/pwa-update';
 import { beforeLogout } from '@/lib/logout';
@@ -458,7 +458,7 @@ export function ObdScannerProvider({ children }: { children: ReactNode }) {
 
   const obd = useObdScanner({ customPids, alwaysOn, onTripEnd: (trip) => void saveTrip(trip), onTripDropped: dropTrip });
   connectedVinRef.current = isValidVin(obd.vin) ? obd.vin.toUpperCase() : null;
-  const { status, recording, getRecording, connect, linkOpen } = obd;
+  const { status, recording, getRecording, connect, adapterReady } = obd;
   const [recordingCarId, setRecordingCarId] = useState<string | null>(null);
 
   // ---------- Which car is this? (by VIN) ----------
@@ -630,13 +630,11 @@ export function ObdScannerProvider({ children }: { children: ReactNode }) {
   // device. Copies that still can't go up stay, tied to this user, for next time.
   useEffect(() => beforeLogout(() => flushCopies()), [flushCopies]);
 
-  // On app start in always-on mode: reconnect to the adapter used last time, no chooser.
-  const resumedRef = useRef(false);
+  // On app start or an explicit opt-in: reconnect once, never undo Disconnect.
   const resumeState = useRef({ status, alwaysOn });
   resumeState.current = { status, alwaysOn };
   useEffect(() => {
-    if (resumedRef.current || !alwaysOn || status !== 'idle' || !isBluetoothAvailable()) return;
-    resumedRef.current = true;
+    if (!alwaysOn || resumeState.current.status !== 'idle' || !isBluetoothAvailable()) return;
     let cancelled = false;
     void findRememberedAdapter().then((device) => {
       if (!cancelled && device && resumeState.current.alwaysOn && resumeState.current.status === 'idle') {
@@ -644,7 +642,7 @@ export function ObdScannerProvider({ children }: { children: ReactNode }) {
       }
     }).catch(error => console.warn('Remembered adapter unavailable:', error));
     return () => { cancelled = true; };
-  }, [alwaysOn, connect, status]);
+  }, [alwaysOn, connect]);
 
   // Linked = anything but idle: "connecting" included, since a reconnect passes
   // through it and Android won't let the service start again from the background.
@@ -659,8 +657,8 @@ export function ObdScannerProvider({ children }: { children: ReactNode }) {
   }, [driving]);
 
   // Android app: a persistent notification keeps everything running with the screen off.
-  // It starts only once Bluetooth permission is granted (a link has been open, or the
-  // Bluetooth stack was initialized): Android 14+ crashes the service otherwise.
+  // Start as soon as a permitted adapter is selected, while the Activity can
+  // still start a service. A radio attempt can take over a minute.
   const serviceText = recording?.active && status === 'live'
     ? t('notify.recordingShort', 'Recording')
     : status === 'live'
@@ -670,7 +668,7 @@ export function ObdScannerProvider({ children }: { children: ReactNode }) {
         : t('notify.reconnectingShort', 'Reconnecting');
   const notificationTimeLabel = t('notify.time', 'Time');
   const notificationOpenLabel = t('notify.open', 'Open Xpeed');
-  const serviceWanted = (linked && (linkOpen || isBluetoothReady())) || !!recording?.active;
+  const serviceWanted = (linked && adapterReady) || !!recording?.active;
   // The CPU wake lock is only for polling the car; a parked car or a missing adapter lets the phone sleep.
   useEffect(() => {
     if (!serviceWanted) { void hideBackgroundService(); return; }
@@ -718,9 +716,21 @@ export function ObdScannerProvider({ children }: { children: ReactNode }) {
       });
     };
     update();
-    const timer = setInterval(update, 5000);
-    return () => clearInterval(timer);
-  }, [serviceWanted, serviceText, notificationTimeLabel, notificationOpenLabel, t, driving, recording?.active, recording?.startedAt, recordingCarId, getRecording, obd.live, obd.vin, status]);
+    // Retry immediately while Android allows a foreground-service start.
+    // Save the latest samples as the screen disappears, before timer throttling.
+    const visibility = () => {
+      if (document.hidden) void backUpTrip();
+      else update();
+    };
+    document.addEventListener('visibilitychange', visibility);
+    // State transitions already update immediately. There are no live
+    // metrics to repaint every five seconds while parked or out of range.
+    const timer = setInterval(update, driving ? 5000 : 60_000);
+    return () => {
+      document.removeEventListener('visibilitychange', visibility);
+      clearInterval(timer);
+    };
+  }, [serviceWanted, serviceText, notificationTimeLabel, notificationOpenLabel, t, driving, recording?.active, recording?.startedAt, recordingCarId, getRecording, obd.live, obd.vin, status, backUpTrip]);
   // Leaving (sign-out): no notification or wake lock left behind.
   useEffect(() => () => { void hideBackgroundService(); }, []);
 

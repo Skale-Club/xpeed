@@ -122,6 +122,18 @@ describe('waiting for the car without draining the battery', () => {
 describe('a Bluetooth stall is not the car turning off', () => {
   const stalled = (at: number): TripReading => ({ at, ecuAlive: false, speedKmh: null, rpm: null, linkDown: true });
 
+  it('rearms after a manual stop when the adapter loses power between drives', () => {
+    const d = new TripDetector();
+    d.update(on(0, 30));
+    d.update(on(60 * S, 30));
+    d.stop(61 * S, 'manual');
+    d.update(stalled(70 * S));
+    expect(d.update(on(75 * S, 30))).toEqual([]);
+    d.update(stalled(80 * S));
+    d.update(stalled(230 * S));
+    expect(d.update(on(235 * S, 30))).toEqual([{ type: 'start', at: 235 * S }]);
+  });
+
   it('keeps the trip open through a stall much longer than the car-off time, and carries on after it', () => {
     const d = new TripDetector();
     d.update(on(0, 50, 2000));
