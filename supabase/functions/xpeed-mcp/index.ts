@@ -19,6 +19,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isMcpTokenUsable, tokenFromHeaders } from "./token.ts";
+import { PROBLEM_STATUS_FILTERS, problemQuery, shapeProblem, type ProblemRow } from "./problems.ts";
 
 const APP_URL = Deno.env.get("XPEED_APP_URL") || "https://xpeed-skaleclub.vercel.app";
 
@@ -136,7 +137,7 @@ const TOOLS = [
   },
   {
     name: "list_sessions",
-    description: "List recent sessions for a vehicle. Returns id, filename, upload date, row count, active DTCs, and AI analysis summary.",
+    description: "List recent sessions (recorded trips) for a vehicle. Returns id, filename, upload date, row count, the DTCs active during that trip, and AI analysis summary. A 'Read car fault codes' reading outside a trip is not a session: for the car's current fault codes use list_problems.",
     inputSchema: {
       type: "object",
       properties: {
@@ -185,6 +186,19 @@ const TOOLS = [
         vehicle_id: { type: "string", description: "Car profile UUID" },
         severity: { type: "string", enum: ["critical", "attention", "normal"], description: "Filter by severity (optional)" },
         limit: { type: "number", description: "Max flags (default 30, max 100)" },
+      },
+      required: ["vehicle_id"],
+    },
+  },
+  {
+    name: "list_problems",
+    description: "The car's problem list, as the app's Problems page shows it: every fault code (DTC) the car reported, from trips and from 'Read car fault codes' readings outside a trip, plus AI and rule warnings. Use this for the car's current fault codes. Each item: kind (fault_code, ai_warning, rule), code and pending for fault codes, severity, status, first/last seen, and the trip it was last seen in (null for a code reading outside a trip).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        vehicle_id: { type: "string", description: "Car profile UUID" },
+        status: { type: "string", enum: [...PROBLEM_STATUS_FILTERS], description: "open (default: active or came back), all, or one status" },
+        limit: { type: "number", description: "Max problems (default 50, max 100)" },
       },
       required: ["vehicle_id"],
     },
@@ -470,6 +484,26 @@ async function handleRpc(
           const { data, error } = await query;
           if (error) return jsonRpcError(id, -32603, error.message);
           return jsonRpc(id, { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] });
+        }
+
+        case "list_problems": {
+          const vid = args.vehicle_id as string;
+          if (!(await ownsVehicle(db, userId, vid))) {
+            return jsonRpcError(id, -32004, "Forbidden: vehicle not owned by this user");
+          }
+          const { statuses, limit } = problemQuery(args);
+          let query = db
+            .from("vehicle_issues")
+            .select("id, canonical_key, title, severity, status, first_seen_at, last_seen_at, last_session_id, resolved_at, recurrence_count, details")
+            .eq("car_profile_id", vid)
+            .eq("user_id", userId)
+            .order("last_seen_at", { ascending: false })
+            .limit(limit);
+          if (statuses) query = query.in("status", statuses);
+          const { data, error } = await query;
+          if (error) return jsonRpcError(id, -32603, error.message);
+          const problems = ((data ?? []) as ProblemRow[]).map(shapeProblem);
+          return jsonRpc(id, { content: [{ type: "text", text: JSON.stringify(problems, null, 2) }] });
         }
 
         default:
