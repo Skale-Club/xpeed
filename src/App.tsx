@@ -10,6 +10,7 @@ import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { CarsProvider } from "@/contexts/CarsContext";
 import { SettingsProvider, useSettings } from "@/contexts/SettingsContext";
 import { ModesProvider } from "@/contexts/ModesContext";
+import { AccountPreferencesSync } from "@/components/AccountPreferencesSync";
 import { ModeGate } from "@/components/ModeGate";
 import { HandleGate } from "@/components/social/HandleGate";
 import { NAV } from "@/lib/mode-nav";
@@ -117,6 +118,7 @@ const AppProviders = () => (
       <AuthProvider>
         <SettingsProvider>
           <ModesProvider>
+            <AccountPreferencesSync />
             <Toaster />
             <ErrorBoundary><Outlet /></ErrorBoundary>
           </ModesProvider>

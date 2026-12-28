@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import i18n from '@/lib/i18n';
 import { ModesProvider } from '@/contexts/ModesContext';
@@ -8,6 +8,7 @@ import { ModeSwitch } from '@/components/ModeSwitch';
 import { ModeGate } from '@/components/ModeGate';
 import { ModesCard } from '@/components/ModesCard';
 import { MODES_KEY } from '@/lib/modes';
+import { emitAccountPreferences, setActiveAccountSync } from '@/lib/account-preferences-sync';
 
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 // The app frame needs every provider; the gate's own behaviour is what is tested here.
@@ -187,5 +188,24 @@ describe('inside the Companion (shell mode)', () => {
     choose(['real', 'virtual']);
     renderApp('/history');
     expect(screen.getByText('Trips')).toBeInTheDocument();
+  });
+});
+
+describe('the choice on the account', () => {
+  it('sends a change to the account, and shows one made elsewhere without sending it back', () => {
+    const push = vi.fn();
+    setActiveAccountSync({ userId: 'u1', push, start: async () => {}, refresh: async () => {}, stop: () => {} });
+    try {
+      renderApp('/settings');
+      fireEvent.click(screen.getByRole('switch', { name: 'Racing games' }));
+      expect(push).toHaveBeenLastCalledWith({ modes: ['real', 'virtual'] });
+      push.mockClear();
+      act(() => emitAccountPreferences({ modes: ['real'] }, 'u1'));
+      expect(stored()).toEqual(['real']);
+      expect(screen.getByRole('switch', { name: 'Racing games' })).not.toBeChecked();
+      act(() => emitAccountPreferences({ modes: ['real', 'virtual'] }, 'someone-else'));
+      expect(stored()).toEqual(['real']);
+      expect(push).not.toHaveBeenCalled();
+    } finally { setActiveAccountSync(null); }
   });
 });

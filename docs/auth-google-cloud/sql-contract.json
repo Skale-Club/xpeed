@@ -101,7 +101,8 @@
     "20261202100000_account_deletion.sql",
     "20261202110000_play_content_reports.sql",
     "20261202111000_play_publication_and_ai_summaries.sql",
-    "20261202111500_play_profile_friend_consent.sql"
+    "20261202111500_play_profile_friend_consent.sql",
+    "20261228120000_user_preferences.sql"
   ],
   "failure": null,
   "checks": [

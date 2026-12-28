@@ -1,5 +1,14 @@
 import { createContext, type Context, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { PREFERENCES_KEY, readPreferences, persistPreferences, type Preferences } from '@/lib/preferences';
+import { pushAccountPreferences, subscribeAccountPreferences } from '@/lib/account-preferences-sync';
+
+const PREFERENCE_KEYS: (keyof Preferences)[] = ['distanceUnit', 'volumeUnit', 'consumptionUnit', 'currency', 'temperatureUnit', 'timezone', 'advancedTools'];
+/** The choices that differ between two records: only those go to the account (another device may own the rest). */
+function changed(before: Preferences, after: Preferences): Partial<Preferences> {
+  const out: Partial<Preferences> = {};
+  for (const key of PREFERENCE_KEYS) if (before[key] !== after[key]) (out as Record<string, unknown>)[key] = after[key];
+  return out;
+}
 
 type SettingsContextType = Preferences & {
   savePreferences: (next: Preferences) => void;
@@ -28,10 +37,21 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       if (!localStorage.getItem('settings_consumptionUnit')) localStorage.setItem('settings_consumptionUnit', current.current.consumptionUnit);
     } catch { /* In-memory preferences still work when storage is unavailable. */ }
   }, []);
+  // Values from the account (another device, the MCP server): kept locally like a change made here, but not sent back.
+  useEffect(() => subscribeAccountPreferences((incoming) => {
+    const next: Partial<Preferences> = {};
+    for (const key of PREFERENCE_KEYS) if (incoming[key] !== undefined) (next as Record<string, unknown>)[key] = incoming[key];
+    if (Object.keys(changed(current.current, {...current.current, ...next})).length === 0) return;
+    const updated = {...current.current, ...next};
+    try { persistPreferences(updated); } catch { /* Shown from memory when storage is unavailable. */ }
+    current.current = updated; setPreferences(updated);
+  }), []);
   const savePreferences = (next: Preferences) => {
     persistPreferences(next); // A failed write leaves every in-memory choice unchanged.
+    const diff = changed(current.current, next);
     current.current = next;
     setPreferences(next);
+    pushAccountPreferences(diff); // In the background; a failed account save keeps the local choice.
   };
   const patch = (next: Partial<Preferences>) => {
     if (next.timezone) {
@@ -39,7 +59,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     }
     const updated = {...current.current,...next};
     try { persistPreferences(updated); } catch { /* Immediate controls remain usable in memory; explicit Save still reports storage failures. */ }
+    const diff = changed(current.current, updated);
     current.current=updated; setPreferences(updated);
+    pushAccountPreferences(diff);
   };
   return <SettingsContext.Provider value={{...preferences, savePreferences,
     setVolumeUnit: volumeUnit => patch({volumeUnit}), setConsumptionUnit: consumptionUnit => patch({consumptionUnit}),

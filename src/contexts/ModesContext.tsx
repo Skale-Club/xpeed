@@ -5,6 +5,7 @@ import {
   currentMode, modeOfPath, readModes, rememberMode, rememberModeRoute, virtualBuildEnabled, writeModes, type Mode,
 } from '@/lib/modes';
 import { isCompanionShell } from '@/lib/companion-shell';
+import { pushAccountPreferences, subscribeAccountPreferences } from '@/lib/account-preferences-sync';
 
 type ModesContextType = {
   /** The modes this person has: Real first, never empty. */
@@ -48,12 +49,22 @@ export function ModesProvider({ children }: { children: ReactNode }) {
     rememberModeRoute(own, `${pathname}${search}`);
   }, [pathname, search, modes]);
 
+  // The choice made on another device or by the MCP server: kept here like one made in this browser, not sent back.
+  useEffect(() => subscribeAccountPreferences((incoming, accountId) => {
+    if (!incoming.modes || !userId || accountId !== userId) return;
+    setChosen({ userId, modes: writeModes(userId, incoming.modes) });
+  }), [userId]);
+
   const value = useMemo<ModesContextType>(() => ({
     modes,
     mode,
     hasBoth: modes.length > 1,
     virtualAvailable: virtualBuildEnabled(),
-    setModes: (next) => setChosen({ userId, modes: writeModes(userId, next) }),
+    setModes: (next) => {
+      const saved = writeModes(userId, next);
+      setChosen({ userId, modes: saved });
+      pushAccountPreferences({ modes: saved }); // To the account in the background; the local choice stands either way.
+    },
   }), [modes, mode, userId]);
 
   return <ModesContext.Provider value={value}>{children}</ModesContext.Provider>;

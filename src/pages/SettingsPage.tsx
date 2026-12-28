@@ -1,6 +1,6 @@
 import { UnsavedChangesGuard } from '@/components/UnsavedChangesGuard';
 import { AppVersion } from '@/components/AppVersion';
-import { lazy, Suspense, useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import AppLayout from '@/components/AppLayout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Globe, Info, Smartphone, Wrench, Save, Loader2 } from 'lucide-react';
@@ -14,6 +14,7 @@ import { installKind } from '@/lib/device';
 import { AndroidAppDownload, IosAddToHome, IphoneNoBluetooth } from '@/components/InstallApp';
 import { Label } from '@/components/ui/label';
 import { useSettings } from '@/contexts/SettingsContext';
+import { subscribeAccountPreferences } from '@/lib/account-preferences-sync';
 import { ModesCard } from '@/components/ModesCard';
 import { VisibilitySection } from '@/components/social/PrivacyScreen';
 import { CompanionSettingsCard } from '@/components/sim/CompanionSettingsCard';
@@ -73,6 +74,21 @@ export default function SettingsPage() {
   const currentLang = currentLanguage(i18n.resolvedLanguage).code;
   const [draft, setDraft] = useState({ language: currentLang as string, volumeUnit, consumptionUnit, currency, temperatureUnit, distanceUnit, timezone, advancedTools });
   const [saving, setSaving] = useState(false);
+  // A value that arrives from the account while the page is open (another device, the MCP server) shows in
+  // the fields the person has not touched; a field they changed keeps their choice.
+  const shown = useRef({ language: currentLang as string, volumeUnit, consumptionUnit, currency, temperatureUnit, distanceUnit, timezone, advancedTools });
+  useEffect(() => { shown.current = { language: currentLang, volumeUnit, consumptionUnit, currency, temperatureUnit, distanceUnit, timezone, advancedTools }; });
+  useEffect(() => subscribeAccountPreferences((incoming) => {
+    const before = shown.current;
+    setDraft((d) => {
+      let next = d;
+      for (const key of Object.keys(before) as (keyof typeof d)[]) {
+        const value = incoming[key];
+        if (value !== undefined && d[key] === before[key]) next = { ...next, [key]: value };
+      }
+      return next;
+    });
+  }), []);
   const dirty = draft.language !== currentLang || draft.distanceUnit !== distanceUnit
     || draft.timezone !== timezone || draft.advancedTools !== advancedTools || draft.temperatureUnit !== temperatureUnit
     || draft.volumeUnit !== volumeUnit || draft.consumptionUnit !== consumptionUnit || draft.currency !== currency;

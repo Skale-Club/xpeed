@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { SettingsProvider } from '@/contexts/SettingsContext';
 import i18n from '@/lib/i18n';
 import SettingsPage from './SettingsPage';
+import { emitAccountPreferences } from '@/lib/account-preferences-sync';
 
 const notify = vi.hoisted(() => vi.fn());
 const device = vi.hoisted(() => ({ native: false }));
@@ -138,4 +139,13 @@ it("links to the Privacy Policy and the Terms of Use in About", () => {
   const links = screen.getByTestId("legal-links");
   expect(links.querySelector("a[href=\"/privacy\"]")).toHaveTextContent("Privacy Policy");
   expect(links.querySelector("a[href=\"/terms\"]")).toHaveTextContent("Terms of Use");
+});
+
+it('shows a value that arrives from the account in an untouched field, and keeps a field the person changed', () => {
+  open();
+  fireEvent.click(screen.getByRole('button', { name: 'Change C' })); // the person picks Fahrenheit (not saved yet)
+  act(() => emitAccountPreferences({ temperatureUnit: 'C', currency: 'BRL' }, 'u1'));
+  expect(screen.getByRole('button', { name: 'Change F' })).toBeInTheDocument(); // their draft stands
+  expect(screen.getByRole('button', { name: 'Change BRL' })).toBeInTheDocument(); // the untouched field follows the account
+  expect(screen.queryByRole('button', { name: 'Change USD' })).not.toBeInTheDocument();
 });

@@ -23,7 +23,7 @@ const cascades = [
   'sim_friendships.requested_by', 'sim_friendships.blocked_by', 'sim_handle_changes.user_id', 'sim_laps.user_id',
   'sim_link_requests.user_id', 'sim_pairing_codes.user_id', 'sim_personal_bests.user_id', 'sim_profiles.user_id',
   'sim_reports.reporter_id', 'sim_sessions.user_id', 'sim_shares.created_by', 'sim_tracks.user_id',
-  'user_ai_preferences.user_id', 'user_quotas.user_id', 'vehicle_issues.user_id',
+  'user_ai_preferences.user_id', 'user_preferences.user_id', 'user_quotas.user_id', 'vehicle_issues.user_id',
 ];
 const detach = ['account_deletion_requests.account_id', 'sim_reports.decided_by', 'vehicle_issues.user_id'];
 const linkedOwners = [

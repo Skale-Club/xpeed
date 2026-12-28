@@ -25,3 +25,27 @@ it('keeps preferences working when browser storage is blocked', () => {
   });
   expect(result.current).toMatchObject({ distanceUnit: 'mi', timezone: 'UTC', advancedTools: true });
 });
+
+it('sends only the changed choice to the account, and takes account values without sending them back', async () => {
+  const sync = await import('@/lib/account-preferences-sync');
+  const push = vi.fn();
+  sync.setActiveAccountSync({ userId: 'u1', push, start: async () => {}, refresh: async () => {}, stop: () => {} });
+  try {
+    const { result } = renderHook(useSettings, { wrapper: SettingsProvider });
+    act(() => result.current.setCurrency('EUR'));
+    expect(push).toHaveBeenLastCalledWith({ currency: 'EUR' });
+    act(() => result.current.savePreferences({ ...result.current, temperatureUnit: 'F' }));
+    expect(push).toHaveBeenLastCalledWith({ temperatureUnit: 'F' });
+    push.mockClear();
+    act(() => sync.emitAccountPreferences({ distanceUnit: 'mi', language: 'pt-BR', modes: ['real'] }, 'u1'));
+    expect(result.current.distanceUnit).toBe('mi');
+    expect(JSON.parse(localStorage.getItem('xpeed.preferences.v1') ?? '{}').distanceUnit).toBe('mi');
+    expect(push).not.toHaveBeenCalled();
+  } finally { sync.setActiveAccountSync(null); }
+});
+
+it('keeps a change local when no account is signed in', () => {
+  const { result } = renderHook(useSettings, { wrapper: SettingsProvider });
+  act(() => result.current.setCurrency('BRL'));
+  expect(result.current.currency).toBe('BRL');
+});
